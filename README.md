@@ -4,7 +4,7 @@
 
 **iOS 18+ · Swift 6 · SwiftUI · SwiftData**
 
-当前开发版为 **0.6.0 (13)**，上一个完成打包的版本为 0.5.1。0.6.0 的模拟器单元测试已通过一轮，完整界面回归和 Release 打包仍未完成。详见[验证记录](docs/TESTING.md)。
+**0.6.0 (13)** 已完成[模拟器回归和未签名 Release 构建](https://github.com/vertin116/Resonance/actions/runs/49499311313)。63 项 XCTest 和 6 项 XCUITest 通过。真机升级、后台和外部音频路由仍需验收。详见[验证记录](docs/TESTING.md)。
 
 ## 实际界面
 

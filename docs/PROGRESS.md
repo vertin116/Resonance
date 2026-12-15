@@ -1,11 +1,11 @@
 # Resonance · 项目交接
 
-## 2026-12-15 · 0.6.0 (13) 等待构建验证
+## 2026-12-15 · 0.6.0 (13) 已构建
 
-- 当前没有 0.6.0 IPA。第 31 次运行未启动 macOS 构建。发布前检查的原始记录仅在本地保存。项目原创代码采用 MIT 许可证。
-- 第 30 次 在 Intel 上完成 Debug 测试编译，63 项单测通过。6 项 UI 中 2 通过、3 失败、音效中心测试超时前刚开始。原始结果保存在 build/check30，部分实测材料见 dist/0.6.0。详见 [验证记录](TESTING.md) 和 [DSP 报告](DSP-0.6.0.md)。
-- 本轮延长 DEBUG 首曲和校准时间轴，修正 SyncTests 最大值日志，保留断言。尚未用 Xcode 复测。Windows 工程检查、4 个脚本测试和扩展的 C 测试已通过。仅保存本轮改动，不对被拦截的任务反复重试。
-- 在公开仓库 main 上运行 iOS 工作流。确认 63 项 XCTest、6 项 XCUITest、DSP_LIVE、SYNC_END 与 iPhoneOS Release。重点复查元数据匹配页可访问性快照超时。下载并核验 UI-screenshots 和 Resonance-unsigned，保留 run30 原始证据。完成 IPA-check.json、截图、录屏、构建日志与 SHA256SUMS.txt，更新对照指标和本页。真机、耳机输出、后台及锁屏仍待验证。
+- [公开构建 #3](https://github.com/vertin116/Resonance/actions/runs/49499311313) 对 [863e5c8](https://github.com/vertin116/Resonance/commit/863e5c834fa88c0b4b2e740220d94df127cafb61) 通过 63 项 XCTest、6 项 XCUITest、4 项 Python 测试和 iPhoneOS Release。签名、安装和物理设备验收未执行。
+- 本次使用标准 macos-26、Xcode 26.6、Swift 6.3.3、iPhone 17 Pro Max 模拟器及 iOS 26.5。音效页面截图和交互录屏来自模拟器。单独的处理前后电平读数见 [DSP 实测](DSP-0.6.0.md)。模拟器没有耳机、蓝牙或 DAC 输出测量。
+- [验证记录](TESTING.md) 包含此前的超时、错误点按和本机回环上传修订。测试临时数据库清理出现 SQLite 警告。后续优先确认测试库释放顺序、同签名升级及音效开关下的歌词延迟。
+- 公开工程采用 MIT，源码和文档中的早期构建编号为迁移前记录。当前公开历史从 0.6.0 独立提交开始。
 
 **0.6.0 (13) · 本地音效与信号链 · 0.5.1 用户反馈轻微歌词延迟，未确认消除。**
 
@@ -53,7 +53,7 @@
 | 在线匹配及设置 | `Services/LyricSearch.swift`、`Services/Discovery.swift`、`Features/Library/MatchView.swift`、`Features/Settings/DiscoverySettings.swift` |
 
 - **根目录工程与验证**　`project.yml`、`Config/Info.plist`、`.github/workflows/ios.yml`、`scripts/ci.sh`、`Tests/`、`UITests/`。按需查阅[构建](BUILD.md)、[测试](TESTING.md)、[架构](ARCHITECTURE.md)、[设计](DESIGN.md)和[调研](RESEARCH.md)。
-- **目标交付（未完成）**　`dist/0.6.0/Resonance-0.6.0-unsigned.ipa`。完成后同目录应有 `screenshots/`、`recordings/`、`Tests.txt`、`build.log`、`IPA-check.json`、`SHA256SUMS.txt` 和许可说明。历史包保留在 `dist/`，不要覆盖。
+- **本地交付**　`dist/0.6.0/Resonance-0.6.0-unsigned.ipa`。同目录包含 `screenshots/`、`recordings/`、`Tests.txt`、`build.log`、`IPA-check.json`、`SHA256SUMS.txt` 和许可说明。历史包保留在 `dist/`，不要覆盖。
 
 ## 5. 当前问题
 

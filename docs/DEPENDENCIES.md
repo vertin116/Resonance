@@ -13,7 +13,7 @@
 
 [Xiph 的 BSD 条款](https://www.xiph.org/licenses/bsd/)允许在符合条件时分发源码和二进制。源码保留原版权、条件及免责声明。二进制随文档或其他分发材料提供相同信息。未经允许不得用原机构及贡献者名义背书。单独查阅 [Opus 专利许可](https://opus-codec.org/license/)，尤其是专利诉讼相关条件。
 
-三个框架 ZIP 的 SHA-256 固定在 [generate.sh](../scripts/generate.sh)，ZIPFoundation 在 [project.yml](../project.yml) 按提交固定。设置中的「开源许可」读取两份第三方声明和项目 MIT 许可。每次发布前核验两个文件确实在应用内且可读，升级依赖须重新核对原文、专利说明及新引入组件。
+三个框架 ZIP 的 SHA-256 固定在 [generate.sh](../scripts/generate.sh)，ZIPFoundation 在 [project.yml](../project.yml) 按提交固定。设置中的「开源许可」读取两份第三方声明和项目 MIT 许可。每次发布前核验三份文件确实在应用内且可读，升级依赖须重新核对原文、专利说明及新引入组件。
 
 ## 开发工具与测试数据
 

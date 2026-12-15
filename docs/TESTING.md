@@ -1,6 +1,17 @@
 # 验证手册
 
-## 0.6.0 · 阶段验证，尚未通过 Release 验收
+## 0.6.0 · 公开仓库验证
+
+[第 3 次运行](https://github.com/vertin116/Resonance/actions/runs/49499311313) 在标准 ARM64 节点上完成 4 项脚本检查、63 项 XCTest、6 项 XCUITest 及 Release。使用合成曲库。六个界面用例覆盖双语歌词、同步校准、音乐库与播放器、歌词管理、动画与数据管理及音效中心。联网探测收到两次 HTTP 200，分别解析出 20 与 2 条可读候选，UI 候选展示仍为受控响应。
+
+- [第 1 次](https://github.com/vertin116/Resonance/actions/runs/49487725622) 在封面过渡中未进入歌词页，另一次误点迷你播放器。增加目标控件检查、滚动避让及实际行切换统计断言。
+- [第 2 次](https://github.com/vertin116/Resonance/actions/runs/49493487687) 通过校准和存储导航。本机配对请求超时，浏览器尚未显示结果时测试已关闭页面。修订后只有一个接收请求能更改上传目录，已完成请求的响应独立收尾，最多四条，停止服务时取消。界面测试改为等待实际导入成功，仍核对最终数目。
+- 第 3 次回环测试实际接收 3179296 字节合成 WAV 及配套歌词，WebKit 也成功提交。测试结束时 SQLite 报告三条文件仍在使用时被移除的警告，路径均在 testLoopbackUpload 使用的临时目录 tmp/ResonanceImports 下，涉及临时 Music.store 及伴随文件。需进一步核对测试服务关闭和数据库释放时序。没有证据表明这次警告来自用户活动库。
+- 选行延迟、CPU 和 RSS 见 [DSP 报告](DSP-0.6.0.md)。真实 Wi-Fi、后台、锁屏、外部设备、听感和覆盖升级按 [真机清单](DEVICE-0.6.0.md) 复核。
+
+本地交付保存本轮 81 张截图及未配音的模拟器视频。recordings/Playback.mp4 是完整流程，recordings/Audio.mp4 是音效交互片段。旧的失败场景在各自 run30 子目录。
+
+### 迁移前记录 · Intel 宿主
 
 第 30 次运行 使用 4f4e0ab、Intel、Xcode 26.3、Swift 6.2.4。测试目标编译成功，63 项 XCTest 零失败，含 7 项 SignalTests。音频处理、扫描、时钟及格式详见 [DSP 记录](DSP-0.6.0.md)。XCUITest 结果如下。
 
@@ -12,7 +23,7 @@
 | testMotionAndManagement | 70 秒的 Studio 在首次点歌后超过 110 秒才点暂停，之后切歌未找到预期 sync-mode。 |
 | testSoundCenter | 刚启动就到达 40 分钟工作流时限，无完整结果。 |
 
-跟进改动仅延长调试用 Studio 至 240 秒，校准及音效演示至 420 秒。校准合成歌词每两秒一行覆盖全曲。未放宽断言。仍须重跑校准、切歌、元数据表单和音效中心。第 30 次原始 xcresult ZIP SHA-256 为 79a0df52cfdbb66b0f850ceb4ab09d272f954b7f4aadd3d3867c1c66d43201fa。已核验并按原始数据导出 35 张 PNG 及两段无音轨 MOV，位于 dist/0.6.0 下的 screenshots/run30 与 recordings/run30。它们仅用于复查旧界面和失败场景，缺少新音效页面。
+跟进改动仅延长调试用 Studio 至 240 秒，校准及音效演示至 420 秒。校准合成歌词每两秒一行覆盖全曲。未放宽断言。这些路径已在公开构建中复测。第 30 次原始 xcresult ZIP SHA-256 为 79a0df52cfdbb66b0f850ceb4ab09d272f954b7f4aadd3d3867c1c66d43201fa。已核验并按原始数据导出 35 张 PNG 及两段无音轨 MOV，位于 dist/0.6.0 下的 screenshots/run30 与 recordings/run30。它们仅用于复查旧界面和失败场景，缺少新音效页面。
 
 Windows 重跑 python scripts/check.py、python -m unittest discover -s scripts、git diff --check，通过。MinGW GCC 直接编译产品滤波头文件并运行 scripts/dsp_bench.c，通过。设备级测试见 [验收单](DEVICE-0.6.0.md)。
 

@@ -2,9 +2,9 @@
 
 ## 0.6.0 (13)
 
-保留现有 workflow、Swift 6 严格并发、iOS 18 与 dev.example.Resonance。2026-12-14 第 28 次运行在分派前失败，GitHub 注释明确报告 macOS arm64 容量紧张。第 29、30 次临时改用标准 macos-15-intel 和 /Applications/Xcode_26.3.app，目标仍为 generic/platform=iOS。第 30 次 63 项单测通过，但 UI 运行超时，随后恢复 macos-26 与 Xcode 26.6。未开启付费节点。旧版工具链记录仅对应各自构建。
+[公开工作流 #3](https://github.com/vertin116/Resonance/actions/runs/49499311313) 在标准 macos-26 节点运行成功，提交 863e5c8。Xcode 26.6、Swift 6.3.3、严格并发、iOS SDK 26.5、最低 iOS 18。测试和 iPhoneOS Release 均通过，Bundle Identifier 沿用 dev.example.Resonance。生成物为未签名 IPA，SHA-256 为 dc08920924e6073e2a95dea5af3f2742ec6accaf101c94314b57b2be2ed29b84。
 
-第 31 次构建 未取得 ARM 节点。12 月 15 日重试未启动。公开仓库使用标准运行器。手动 workflow_dispatch 不启用仅 push 执行的 LIVE_LYRIC_PROBE。第 30 次已执行该在线探测。本地 dist/0.6.0 只有阶段性材料，build.log 和 Tests.txt 来自第 30 次，不能用于证明打包成功。
+已验证主程序、ogg、vorbis、opus 均为 arm64 且未签名，后台声明包含 audio。ZIP 完整，内嵌的三份许可与源码一致，四个测试样本文件均未打包。检查只覆盖包结构，不代表可直接安装或在真实设备通过验收。手动 workflow_dispatch 不启用仅 push 执行的 LIVE_LYRIC_PROBE。此前 Intel 模拟器超时，公开工作流改回标准 ARM64 并允许最多 60 分钟。
 
 scripts/gain_samples.py 使用开发机 Mutagen 给合成的测试素材写入增益标签，输出仅供 XCTest。scripts/dsp_bench.c 可用 gcc -std=gnu11 -O2 scripts/dsp_bench.c -lm -o bench 编译。不向应用加入这两项工具。
 
