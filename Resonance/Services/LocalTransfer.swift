@@ -55,6 +55,9 @@ final class LocalTransfer: @unchecked Sendable {
     private var state = TransferStatus()
     private var listener: NWListener?
     private var connection: NWConnection?
+    // Only one request may mutate the staging directory. Completed requests
+    // can still be flushing their final response on the serial IO queue.
+    private var replies = [ObjectIdentifier:NWConnection]()
     private var timer: DispatchSourceTimer?
     private var root: URL?
     private var files = [URL]()
@@ -171,6 +174,8 @@ final class LocalTransfer: @unchecked Sendable {
         timer?.cancel()
         timer = nil
         disconnect()
+        for reply in replies.values { reply.cancel() }
+        replies.removeAll()
         if let root, importing == nil { try? FileManager.default.removeItem(at:root) }
         importing?.cancel()
         root = nil
@@ -187,6 +192,10 @@ final class LocalTransfer: @unchecked Sendable {
 
     private func disconnect() {
         connection?.cancel()
+        clearRequest()
+    }
+
+    private func clearRequest() {
         connection = nil
         try? output?.close()
         output = nil
@@ -203,7 +212,7 @@ final class LocalTransfer: @unchecked Sendable {
         guard localTest ? remote == "127.0.0.1" : Self.privateIP(remote) else { client.cancel(); return }
         let now = ProcessInfo.processInfo.systemUptime
         requests.removeAll { now-$0 >= 60 }
-        guard requests.count < 240, connection == nil, importing == nil else { client.cancel(); return }
+        guard requests.count < 240, replies.count < 4, connection == nil, importing == nil else { client.cancel(); return }
         requests.append(now)
         requestStarted = now
         peer = remote
@@ -344,8 +353,20 @@ final class LocalTransfer: @unchecked Sendable {
         let type = html ? "text/html" : "text/plain"
         let body = Data(text.utf8)
         let header = "HTTP/1.1 \(code) \(code == 200 ? "OK" : "Error")\r\nConnection: close\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'\r\nContent-Type: \(type); charset=utf-8\r\nContent-Length: \(body.count)\r\n\r\n"
-        client.send(content:Data(header.utf8)+body,completion:.contentProcessed { [weak self] _ in
-            if self?.connection === client { self?.disconnect() }
+        // A loopback client may open the next connection before the send
+        // completion runs. Retire this request first, without cancelling its reply.
+        let key = ObjectIdentifier(client)
+        replies[key] = client
+        clearRequest()
+        client.send(content:Data(header.utf8)+body,contentContext:.finalMessage,isComplete:true,
+                    completion:.contentProcessed { [weak self, weak client] _ in
+            client?.cancel()
+            self?.replies.removeValue(forKey:key)
         })
+        io.asyncAfter(deadline:.now()+30) { [weak self, weak client] in
+            guard let self, let client, self.replies[key] === client else { return }
+            self.replies.removeValue(forKey:key)
+            client.cancel()
+        }
     }
 }

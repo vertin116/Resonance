@@ -428,7 +428,8 @@ final class ResonanceUITests: XCTestCase {
                 tap("transfer-browser")
                 Thread.sleep(forTimeInterval:2)
                 capture("BrowserUpload")
-                Thread.sleep(forTimeInterval:3)
+                let completed = app.staticTexts["browser-import-completed"].firstMatch
+                XCTAssertTrue(completed.waitForExistence(timeout:45), "Browser upload did not finish")
                 capture("BrowserCompleted")
                 tap("browser-done")
                 app.swipeUp()

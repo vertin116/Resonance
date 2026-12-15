@@ -15,7 +15,8 @@ private struct TestBrowser: UIViewRepresentable {
               await delay(900);
               document.querySelector('input').value='\(code)';
               document.querySelector('form').requestSubmit();
-              for(let i=0;i<60 && document.querySelector('#files').hidden;i++) await delay(100);
+              for(let i=0;i<200 && document.querySelector('#files').hidden;i++) await delay(100);
+              if(document.querySelector('#files').hidden) return;
               const wav = new ArrayBuffer(44+16000*4), v = new DataView(wav);
               function tag(k,t){ for(let i=0;i<t.length;i++)v.setUint8(k+i,t.charCodeAt(i)); }
               tag(0,'RIFF');v.setUint32(4,wav.byteLength-8,true);tag(8,'WAVEfmt ');
@@ -97,6 +98,9 @@ struct TransferView: View {
             if let url = URL(string:status.address) {
                 VStack {
                     Button("完成") { browser = false }.accessibilityIdentifier("browser-done")
+                    if status.imported > 0 {
+                        Text(status.note).accessibilityIdentifier("browser-import-completed")
+                    }
                     TestBrowser(url:url,code:status.code)
                 }
             }

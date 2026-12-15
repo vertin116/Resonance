@@ -41,7 +41,10 @@ for step in job["steps"]:
             assert "hashFiles('scripts/generate.sh')" in step["with"]["key"]
 
 screenshots = root / "docs/screenshots"
-assert {p.name for p in screenshots.iterdir()} == {"Library.png", "VinylPlaying.png", "JapaneseChinese.png"}
+assert {p.name for p in screenshots.iterdir()} == {
+    "Library.png", "VinylPlaying.png", "JapaneseChinese.png",
+    "SoundCenter.png", "GraphicEQ.png", "Spectrum.png",
+}
 for screenshot in screenshots.glob("*.png"):
     with Image.open(screenshot) as image:
         assert not image.getexif() and not image.text, screenshot

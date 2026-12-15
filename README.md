@@ -12,7 +12,11 @@
 | :---: | :---: | :---: |
 | ![本地音乐库和迷你播放器](docs/screenshots/Library.png) | ![播放中的黑胶唱片和控制按钮](docs/screenshots/VinylPlaying.png) | ![日文原文与中文译文](docs/screenshots/JapaneseChinese.png) |
 
-来自 0.6.0 开发版的 iOS 模拟器运行。音频、封面与歌词由 [DEBUG 示例库](Resonance/App/DemoLibrary.swift) 生成。截图已去除元数据。新音效页面尚无完整验收截图。
+| 音效中心 | 十段均衡器 | 实时频谱 |
+| :---: | :---: | :---: |
+| ![处理链状态与调音入口](docs/screenshots/SoundCenter.png) | ![图形 EQ 和组合频响](docs/screenshots/GraphicEQ.png) | ![真实 PCM 频谱与电平](docs/screenshots/Spectrum.png) |
+
+来自 0.6.0 的 iOS 模拟器运行。第二组取自[音效中心测试](https://github.com/vertin116/Resonance/actions/runs/49487725622)，该用例通过，当轮另有两项 UI 测试失败。音频、封面与歌词由 [DEBUG 示例库](Resonance/App/DemoLibrary.swift) 生成。截图已去除元数据。
 
 ## 从第一首歌开始
 
