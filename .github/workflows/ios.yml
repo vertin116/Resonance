@@ -24,7 +24,7 @@ jobs:
     # Do not consume private-repository minutes or use a larger runner.
     if: github.event.repository.visibility == 'public'
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:

@@ -295,6 +295,21 @@ final class ResonanceUITests: XCTestCase {
         app.terminate()
     }
 
+    @MainActor private func showLyrics(_ app: XCUIApplication) {
+        let toggle = app.buttons["lyrics-mode"].firstMatch
+        let manage = app.buttons["manage-lyrics"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        if !manage.exists {
+            toggle.tap()
+            // During the cover zoom an early tap can be swallowed. Never toggle
+            // back if the player already shows the return action.
+            if !manage.waitForExistence(timeout: 5), toggle.label == "歌词", toggle.isHittable {
+                toggle.tap()
+            }
+        }
+        XCTAssertTrue(manage.waitForExistence(timeout: 25), "Lyrics management must be visible")
+    }
+
     @MainActor func testCalibration() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -307,7 +322,9 @@ final class ResonanceUITests: XCTestCase {
             e.tap()
         }
         XCTAssertTrue(app.buttons["song-Studio"].firstMatch.waitForExistence(timeout:35))
-        for id in ["open-library","song-Studio","expand-player","lyrics-mode","manage-lyrics","sync-panel","early-0.5"] { press(id) }
+        for id in ["open-library","song-Studio","expand-player"] { press(id) }
+        showLyrics(app)
+        for id in ["manage-lyrics","sync-panel","early-0.5"] { press(id) }
         capture("Advance")
         print("SYNC_REFRESH",app.staticTexts["sync-meter"].firstMatch.label)
         press("late-0.5")
@@ -327,7 +344,9 @@ final class ResonanceUITests: XCTestCase {
         print("SYNC_START",stats.label)
         Thread.sleep(forTimeInterval:62)
         capture("Continuous")
-        print("SYNC_END",stats.label)
+        let report = stats.label
+        print("SYNC_END",report)
+        XCTAssertTrue(report.hasPrefix("n ") && report.contains("p95"), report)
         app.terminate()
     }
 
@@ -352,7 +371,7 @@ final class ResonanceUITests: XCTestCase {
         tap("open-library")
         tap("song-Studio")
         tap("expand-player")
-        tap("lyrics-mode")
+        showLyrics(app)
         capture("PreciseBilingual")
         XCTAssertEqual(app.staticTexts["sync-mode"].firstMatch.label,"真实逐字")
         for name in ["流光","动感","极简"] {
@@ -378,7 +397,17 @@ final class ResonanceUITests: XCTestCase {
         tap("collapse")
         app.tabBars.buttons.element(boundBy:3).tap()
         for (id,name) in [("animation-settings","AnimationSettings"),("smart","SmartLibrary"),("space","Storage"),("import-desk","ImportDesk"),("backup","Backup"),("transfer","Transfer")] {
-            tap(id)
+            let row = app.descendants(matching:.any)[id].firstMatch
+            let mini = app.buttons["expand-player"].firstMatch
+            XCTAssertTrue(mini.waitForExistence(timeout:15))
+            // Form rows can be exposed to accessibility under the mini player.
+            if !row.exists || row.frame.maxY >= mini.frame.minY - 12 {
+                app.swipeUp()
+            }
+            XCTAssertTrue(row.waitForExistence(timeout:15), id)
+            XCTAssertLessThan(row.frame.midY,mini.frame.minY, id)
+            row.tap()
+            XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout:15), id)
             capture(name)
             if id == "import-desk" {
                 tap("sample-zip")
