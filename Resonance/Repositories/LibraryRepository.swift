@@ -37,11 +37,13 @@ import Observation
         } else { try self.init(directory:.applicationSupportDirectory) }
     }
 
-    init(directory: URL) throws {
+    init(directory: URL, transientStore: Bool = false) throws {
         let base = directory.resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         let schema = Schema(versionedSchema: LibraryV2.self)
-        let config = ModelConfiguration(schema: schema, url: base.appendingPathComponent("Music.store"),
+        let config = transientStore
+            ? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+            : ModelConfiguration(schema: schema, url: base.appendingPathComponent("Music.store"),
                                         cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, migrationPlan: LibraryMigration.self,
                                            configurations: [config])

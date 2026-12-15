@@ -93,7 +93,7 @@ struct Cover: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size < 100 ? 6 : 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size < 100 ? 8 : (size < 200 ? 14 : ResonanceDesign.corner), style: .continuous))
         .accessibilityHidden(true)
         .task(id: key) {
             let result = await player.library.artwork.image(key, pixels: size < 100 ? 160 : 960)

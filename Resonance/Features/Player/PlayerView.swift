@@ -5,7 +5,7 @@ struct MiniPlayer: View {
 
     var body: some View {
         if let track = player.current {
-            HStack(spacing: 12) {
+            HStack(spacing: ResonanceDesign.gap) {
                 Button { player.expanded = true } label: {
                     HStack(spacing: 10) {
                         Cover(track: track, size: 44)
@@ -31,9 +31,9 @@ struct MiniPlayer: View {
             .overlay(alignment: .bottom) { TimelineBar(track: track, compact: true) }
             .modifier(FloatingSurface())
             .padding(.horizontal, 12).padding(.bottom, 5)
-            .background(Color(uiColor: .systemBackground).opacity(0.96))
+
             .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded {
-                if $0.translation.height < -25 { player.expanded = true }
+                if $0.translation.height < -max(32, abs($0.translation.width) * 1.5) { player.expanded = true }
             })
         }
     }
@@ -58,6 +58,7 @@ private struct TimelineBar: View {
     let track: Track
     var compact = false
     @State private var draft: Double?
+    @State private var seekFinished = false
 
     var body: some View {
         let seconds = draft ?? min(player.engine.seconds, track.duration)
@@ -69,27 +70,18 @@ private struct TimelineBar: View {
                     if !editing, let draft {
                         player.engine.seek(draft)
                         self.draft = nil
+                        seekFinished.toggle()
                     }
                 }
+                .sensoryFeedback(.selection, trigger: seekFinished)
                 .accessibilityLabel("播放进度")
                 .accessibilityValue(clockText(seconds))
                 HStack {
                     Text(clockText(seconds))
                     Spacer()
                     Text("−" + clockText(track.duration - seconds))
-                }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }.font(ResonanceDesign.caption).foregroundStyle(draft == nil ? Color.secondary : Color.primary)
             }
-        }
-    }
-}
-
-private struct FloatingSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
-        } else {
-            content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
         }
     }
 }
@@ -109,18 +101,27 @@ struct PlayerView: View {
     @AppStorage("lyBackground") private var movingBackground = true
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @State private var matching: Track?
-    @State private var accent = Color.teal
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var type
+    @AppStorage("backdropMode") private var backgroundMode = BackdropMode.flow
+    @AppStorage("largeCover") private var immersive = false
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @State private var palette = CoverPalette.fallback
+    @State private var saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+    private var plain: Bool { opaque || contrast == .increased || appearance == .black }
     @State private var drag: CGFloat = 0
     private var dark: Bool { scheme == .dark }
-    private var running: Bool { phase == .active && player.engine.wantsPlayback && player.engine.status == .playing && !reduced && !details && !queue }
+    private var running: Bool { phase == .active && player.engine.wantsPlayback && player.engine.status == .playing && !reduced && !details && !queue && !sound && editing == nil && matching == nil }
     private var liked: Bool { player.library.liked.contains(track.id) }
     private var ink: Color { dark ? .white : .black }
 
     var body: some View {
         GeometryReader { proxy in
-            let side = min(proxy.size.width - 56, max(190, proxy.size.height * 0.46))
+            let side = ResonanceDesign.cover(width:proxy.size.width, height:proxy.size.height, immersive:immersive)
+            let stage = lyrics ? max(side, proxy.size.height * 0.51) : side
             ZStack {
-                Backdrop(color: accent, dark: dark, running: running && movingBackground && !opaque)
+                Backdrop(palette: palette, track: track, mode: plain ? .system : backgroundMode,
+                         dark: dark, running: running && movingBackground && !saving && !plain)
                 if lyrics { (dark ? Color.black : Color.white).opacity(opaque ? 1 : 0.2).ignoresSafeArea() }
                 ScrollView {
                     VStack(spacing: 0) {
@@ -128,16 +129,22 @@ struct PlayerView: View {
                         Spacer(minLength: 14)
                         ZStack {
                             ArtworkStage(track: track, size: side, vinyl: vinyl, running: running && !lyrics)
-                                .opacity(lyrics ? 0 : 1).accessibilityHidden(lyrics)
+                                .contentShape(Rectangle())
+                                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
+                                    if !lyrics && ResonanceDesign.skip(value.translation) {
+                                        player.step(back: value.translation.width > 0)
+                                    }
+                                })
+                                .opacity(lyrics ? 0 : 1).allowsHitTesting(!lyrics).accessibilityHidden(lyrics)
                             if lyrics { LyricsStage(song: track).id(track.id).transition(.opacity) }
-                        }.frame(height: side)
+                        }.frame(height: stage)
                             .animation(reduced ? nil : .easeInOut(duration: 0.24), value: lyrics)
-                        Spacer(minLength: 26)
+                        Spacer(minLength: 18)
                         credits
                         TimelineBar(track: track).id(track.id).padding(.top, 14)
                         transport.padding(.vertical, 12)
                         bottom
-                    }.padding(.horizontal, 28).padding(.bottom, 12)
+                    }.padding(.horizontal, ResonanceDesign.margin(proxy.size.width)).padding(.bottom, 12)
                         .frame(minHeight: proxy.size.height)
                 }.scrollBounceBehavior(.basedOnSize)
             }
@@ -145,28 +152,25 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .offset(y: reduced ? 0 : drag)
             .simultaneousGesture(DragGesture(minimumDistance: 20).onChanged { gesture in
-                if !lyrics && gesture.startLocation.y < side + 70 &&
+                if !lyrics && !type.isAccessibilitySize && gesture.startLocation.y < 90 &&
                     gesture.translation.height > abs(gesture.translation.width) {
                     drag = max(0, gesture.translation.height)
                 }
             }.onEnded { _ in
                 if drag > 95 { player.expanded = false }
-                withAnimation(reduced ? nil : .snappy) { drag = 0 }
+                withAnimation(reduced ? nil : ResonanceDesign.settle) { drag = 0 }
             })
         }
         .task(id: player.library.artKey(track)) {
             let key = player.library.artKey(track)
-            guard let url = key.url else {
-                accent = Color(hue: key.hue, saturation: 0.6, brightness: 0.55)
-                return
-            }
-            let rgb = await Task.detached(priority: .utility) { Backdrop.dominant(url) }.value
+            let colors = await PaletteCache.shared.palette(key)
             guard !Task.isCancelled else { return }
-            withAnimation(reduced ? nil : .easeInOut(duration: 0.55)) {
-                accent = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
-            }
+            withAnimation(reduced ? nil : .easeInOut(duration: 0.65)) { palette = colors }
         }
-        .sensoryFeedback(.selection, trigger: vinyl)
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .sensoryFeedback(ResonanceDesign.selection, trigger: vinyl)
         .sensoryFeedback(.selection, trigger: liked)
         .sheet(isPresented:$sound) {
             NavigationStack {
@@ -198,6 +202,11 @@ struct PlayerView: View {
                     .accessibilityIdentifier("match-song")
                 Button("编辑歌曲信息", systemImage: "pencil") { editing = track }
                     .accessibilityIdentifier("edit-song")
+                Button(immersive ? "标准封面" : "沉浸封面", systemImage: "rectangle.expand.vertical") {
+                    vinyl = false
+                    lyrics = false
+                    immersive.toggle()
+                }
                 PlaylistActions(track: track)
                 Button(liked ? "取消收藏" : "收藏", systemImage: "heart") { player.like(track) }
                 Button(vinyl ? "显示专辑封面" : "显示黑胶唱片", systemImage: "record.circle") { lyrics = false; vinyl.toggle() }
@@ -210,10 +219,10 @@ struct PlayerView: View {
     private var credits: some View {
         HStack {
             VStack(alignment: .leading, spacing: 5) {
-                Text(track.title).font(.title2.bold()).lineLimit(2)
+                Text(track.title).font(ResonanceDesign.title).lineLimit(type.isAccessibilitySize ? nil : 2).fixedSize(horizontal:false,vertical:true)
                 Text(track.performer).font(.headline.weight(.regular)).opacity(0.8).lineLimit(1)
                 if case .failed(let reason) = player.engine.status {
-                    Text(reason).font(.footnote)
+                    Text(reason + " · 请检查源文件，或从音乐库重新导入。").font(.footnote)
                 } else {
                     let quality = [track.codec, track.bitDepth.map { "\($0) bit" },
                                    track.sampleRate.map { "\(($0 / 1000).formatted()) kHz" }]
@@ -221,7 +230,7 @@ struct PlayerView: View {
                     Text(quality.isEmpty ? "音质未知" : quality).font(.caption.monospacedDigit()).opacity(0.76)
                 }
             }
-            Spacer()
+            Spacer(minLength: 4)
             Button { player.like(track) } label: {
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .font(.title2).frame(width: 44, height: 44)
@@ -263,12 +272,16 @@ struct PlayerView: View {
                 Label(lyrics ? "返回" : "歌词", systemImage: "quote.bubble").frame(minHeight: 44)
             }.accessibilityIdentifier("lyrics-mode")
             Spacer()
+            Button { sound = true } label: {
+                Image(systemName: ResonanceDesign.sound).frame(width:44,height:44)
+            }.accessibilityLabel("音效中心").accessibilityIdentifier("quick-sound")
+            Spacer()
             AirPlayPicker(lightIcons: dark).frame(width: 48, height: 44).accessibilityLabel("AirPlay")
             Spacer()
             Button { details = true } label: {
-                Label("详情", systemImage: "waveform").frame(minHeight: 44)
+                Image(systemName:"info.circle").frame(width:44,height:44).accessibilityLabel("详情")
             }
-        }.font(.subheadline.weight(.medium))
+        }.font(.headline).padding(.horizontal, 8)
     }
 }
 
@@ -332,14 +345,14 @@ private struct QueueView: View {
         }
     }
     private func row(_ track: Track) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: ResonanceDesign.gap) {
             Cover(track: track, size: 46)
             VStack(alignment: .leading, spacing: 4) {
                 Text(track.title).font(.headline).lineLimit(2)
                 Text(track.performer).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(clockText(track.duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(clockText(track.duration)).font(ResonanceDesign.caption).foregroundStyle(draft == nil ? Color.secondary : Color.primary)
         }.contentShape(Rectangle())
     }
 }

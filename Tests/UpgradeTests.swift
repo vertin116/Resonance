@@ -184,7 +184,7 @@ final class UpgradeTests: XCTestCase {
     @MainActor func testLoopbackUpload() async throws {
         let dir = try PackageFiles.scratch()
         defer { try? FileManager.default.removeItem(at:dir) }
-        let db = try LibraryRepository(directory:dir)
+        let db = try LibraryRepository(directory:dir, transientStore:true)
         let model = ImportModel()
         var state = TransferStatus()
         let service = LocalTransfer { state = $0 } submit: { files in await model.run(files,into:db) }

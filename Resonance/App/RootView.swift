@@ -6,6 +6,7 @@ enum AppTab: Hashable { case home, library, search, settings }
 struct RootView: View {
     @Namespace private var transition
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @AppStorage("defaultStage") private var layout = StageLayout.last
     @State private var selection: AppTab = .home
     @Environment(PlaybackCoordinator.self) private var player
     @State private var imports = ImportModel()
@@ -30,6 +31,9 @@ struct RootView: View {
                 NavigationStack { SettingsView() }
                     .safeAreaInset(edge: .bottom, spacing: 0) { mini(.settings) }
             }
+        }
+        .onChange(of: player.expanded) { _, open in
+            if open { layout.apply() }
         }
         .environment(imports)
         .fileImporter(isPresented: $model.picking, allowedContentTypes: [.audio,.plainText,.xml,.folder,.zip,.image] +

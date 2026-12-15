@@ -12,7 +12,7 @@ final class ResonanceTests: XCTestCase {
 
     func testAppearanceStorageCompatibility() {
         XCTAssertEqual(Appearance.storageKey, "appearance.v1")
-        XCTAssertEqual(Appearance.allCases.map(\.rawValue), ["system", "light", "dark"])
+        XCTAssertEqual(Appearance.allCases.map(\.rawValue), ["system", "light", "dark", "black", "artwork"])
         for option in Appearance.allCases {
             XCTAssertEqual(Appearance(rawValue: option.rawValue), option)
         }

@@ -23,6 +23,8 @@ struct LyricReader: View {
     @AppStorage("lyFollow") private var follow = true
     @AppStorage("lyOffset") private var offset = 0.0
     @ScaledMetric(relativeTo: .title2) private var scale = 1.0
+    @AppStorage("centerLyrics") private var centered = false
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var browsing = false
     @State private var restore: Task<Void,Never>?
     @State private var snapped: Int?
@@ -153,7 +155,8 @@ struct LyricReader: View {
 
     private func verse(_ line: LyricsLine, active: Bool, right: Bool, next: LyricsLine?) -> some View {
         let (kind,tokens) = Karaoke.timeline(line,next:next,enabled:active && words && !reduced,estimateAllowed:style.estimate && !doc.disableEstimate)
-        return VStack(alignment: right ? .trailing : .leading, spacing: 6) {
+        let middle = centered && !right
+        return VStack(alignment: right ? .trailing : (middle ? .center : .leading), spacing: 7) {
             Group {
                 if !tokens.isEmpty {
                     KaraokeText(words:tokens,estimated:kind == .estimate,moving:moving,effects:style.effects,color:style.color) {
@@ -178,12 +181,12 @@ struct LyricReader: View {
             }
             if roman && !line.pronunciation.isEmpty { Text(line.pronunciation).font(.subheadline).opacity(0.76) }
         }
-        .multilineTextAlignment(right ? .trailing : .leading)
+        .multilineTextAlignment(right ? .trailing : (middle ? .center : .leading))
         .fixedSize(horizontal: false, vertical: true)
         .scaleEffect(active || reduced ? 1 : 0.94, anchor: right ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: right ? .trailing : .leading)
-        .opacity(active ? 1 : (opaque ? 0.72 : opacity))
-        .blur(radius: active || opaque || !blur || browsing || style.theme == .minimal ? 0 : (translation && !line.translation.isEmpty ? min(0.18,style.softness) : style.softness))
+        .frame(maxWidth: .infinity, alignment: right ? .trailing : (middle ? .center : .leading))
+        .opacity(active ? 1 : (opaque || contrast == .increased ? 0.78 : max(0.36, opacity)))
+        .blur(radius: active || opaque || contrast == .increased || !blur || browsing || style.theme == .minimal ? 0 : (translation && !line.translation.isEmpty ? 0 : min(0.65,style.softness)))
         .accessibilityElement(children: .combine)
     }
 }

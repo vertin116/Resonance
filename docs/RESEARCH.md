@@ -197,3 +197,23 @@ AVPlayerItem 交给 AVPlayer，远程命令与会话激活集中在服务内。�
 - [SwiftData](https://developer.apple.com/documentation/swiftdata) 负责可查询记录，沙盒负责文件。文件与数据库无法共用一个事务，采用暂存、导入日志和幂等恢复。
 - [Apple Music](https://apps.apple.com/cn/app/id1108187390)、[网易云音乐](https://apps.apple.com/cn/app/id590338362)、[QQ 音乐](https://apps.apple.com/cn/app/id414603431) 仅参考公开商店展示和产品方向。分别提取系统导航、聚焦封面与歌词、按分类整理音乐的思路，未做客户端实测。按 [Apple 指引](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views) 将玻璃限制在交互层。
 - 选用 [XcodeGen 2.49.1](https://github.com/yonaskolb/XcodeGen/releases/tag/2.49.1) 和 [macOS 26 镜像](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md)。固定生成器与 Xcode 版本，模拟器按可用设备选择。未签名包只供后续签名或检查。
+
+## 0.7.0 · 2026-12-15 界面与实现核对
+
+公开产品界面、帮助及商店更新记录属于观察资料，未安装七款商业播放器，也无法从静态材料推断其动画参数。
+
+- [Apple Music 播放器](https://support.apple.com/en-euro/guide/iphone/iph676daac9b/ios)与[待播队列](https://support.apple.com/guide/iphone/queue-up-your-music-ipha4521ef7d/ios)将当前播放与队列分层。保留迷你条、展开页和独立队列，常用按钮不依赖手势。
+- [网易云音乐](https://apps.apple.com/cn/app/id590338362)的[唱片与唱针案例](https://pdf.dfcfw.com/pdf/H3_AP202106271500316334_1.pdf)强调机械状态。[QQ 音乐](https://apps.apple.com/cn/app/id414603431)展示独立歌词动效与播放器自定义。取其层次，唱针只提示启停，逐字填充以已有时间轴为准，背景降低对比，音效独立直达。
+- [Doppler](https://brushedtype.co/doppler/features/)围绕自有专辑、文件与编辑组织操作。[Marvis Pro](https://apps.apple.com/us/app/marvis-pro/id1447768809?platform=iphone&see-all=reviews)开发者答复说明可配置主控。采用方形网格和有限布局，避免复杂编辑器。
+- [Poweramp](https://play.google.com/store/apps/details?id=com.maxmpz.equalizer)的参数调音和可视化分工适合区分理论频响和实测信号。[Roon ARC](https://roon.app/en/arc)的艺人、专辑、歌单入口适合本地分类，不引入云服务。
+- Apple [材质](https://developer.apple.com/design/human-interface-guidelines/materials)、[自定义玻璃](https://developer.apple.com/documentation/SwiftUI/Applying-Liquid-Glass-to-custom-views)、[动画](https://developer.apple.com/documentation/SwiftUI/Animations)、[手势](https://developer.apple.com/documentation/swiftui/simultaneousgesture)、[导航示例](https://developer.apple.com/documentation/SwiftUI/wishlist-planning-travel-in-a-swiftui-app)。保留 iOS 18 的 matchedTransitionSource 与 zoom，跨模态无需再叠加同树 matchedGeometryEffect。弹簧仅用于短距离反馈，手势限制起点与方向。iOS 26 交给系统标签栏、工具栏和菜单，玻璃只用于浮动层。
+
+GitHub API 仓库及递归树快照，以下五库均未归档。日期为 pushed_at 的 UTC 日期，仅作近期活动线索。逐项查看链接所指代码，没有复制资源、代码或新增依赖。
+
+| 仓库 | 推送 | 许可及抽查 | 决策 |
+| --- | --- | --- | --- |
+| Feishin | 12-10 | GPL-3.0 [album-grid-carousel.tsx](https://github.com/jeffvli/feishin/blob/6945af695f2eaa81b4d483ff3810f94f3ad21503/src/renderer/features/albums/components/album-grid-carousel.tsx) | 网格行数与复用卡片分开，本地用惰性网格 |
+| Symphony | 10-02 | AGPL-3.0 [NowPlayingBottomBar.kt](https://github.com/zyrouge/symphony/blob/dd04b872b8b4e6dd56172c053a5776c4d56ad080/app/src/main/java/io/github/zyrouge/symphony/ui/components/NowPlayingBottomBar.kt) | 进场与横拖分离，限制横拖为大封面 |
+| Namida | 12-03 | [LICENSE](https://github.com/namidaco/namida/blob/15ec3666193b9a3a713f3fab8036e9cfeb6f9bb5/LICENSE) 个人用途 EULA，源码可见 [miniplayer_controller.dart](https://github.com/namidaco/namida/blob/15ec3666193b9a3a713f3fab8036e9cfeb6f9bb5/lib/controller/miniplayer_controller.dart) | 队列重排与收起冲突需隔离，不移植 |
+| AMLL | 11-28 | AGPL-3.0 [focus.ts](https://github.com/amll-dev/applemusic-like-lyrics/blob/4d8e0270e95c49cb061599de9d08ecf93c0147eb/packages/core/src/lyric-player/base/focus.ts) | 间奏焦点与渲染分开，沿用原同步引擎 |
+| SFBAudioEngine | 11-23 | MIT [AudioPlayer.mm](https://github.com/sbooth/SFBAudioEngine/blob/41196de9db8332562be32f9fec216f1760e09407/Sources/CSFBAudioEngine/Player/AudioPlayer.mm) | 播放状态与渲染通知分离，保留现有 AVPlayer |

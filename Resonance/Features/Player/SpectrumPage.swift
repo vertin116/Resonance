@@ -25,10 +25,8 @@ struct SpectrumPage: View {
                         }
                     }
                     .task(id:player.library.artKey(track)) {
-                        if let url = player.library.artKey(track).url {
-                            let rgb = await Task.detached { Backdrop.dominant(url) }.value
-                            if !Task.isCancelled { accent = Color(red:rgb[0],green:rgb[1],blue:rgb[2]) }
-                        } else { accent = .teal }
+                        let palette = await PaletteCache.shared.palette(player.library.artKey(track))
+                        if !Task.isCancelled { accent = palette.accent }
                     }
                 }
                 Picker("显示",selection:$mode) {
