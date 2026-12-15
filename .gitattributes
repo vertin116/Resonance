@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+*.swift text eol=lf
+*.yml text eol=lf
+*.png binary
+LICENSE text eol=lf
+Resonance/Resources/ResonanceLicense.txt text eol=lf

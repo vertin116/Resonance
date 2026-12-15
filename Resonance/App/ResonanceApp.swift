@@ -1,0 +1,59 @@
+import SwiftUI
+
+@main
+struct ResonanceApp: App {
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @State private var player: PlaybackCoordinator?
+    @State private var failure: String?
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if let player {
+                    RootView().id(ObjectIdentifier(player.library)).environment(player)
+                } else if let failure {
+                    ContentUnavailableView("无法打开音乐库", systemImage: "externaldrive.badge.exclamationmark",
+                                           description: Text(failure))
+                } else {
+                    ProgressView().task { await openLibrary() }
+                }
+            }
+            .preferredColorScheme(appearance.colorScheme)
+            .onChange(of: phase) { _, value in
+                if value != .active { player?.save() }
+            }
+        }
+    }
+
+    private func openLibrary() async {
+        do {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--test-library") {
+                UserDefaults.standard.register(defaults: ["allow-LRCLIB": true,"allow-MusicBrainz": true])
+                UserDefaults.standard.set(false, forKey: "showLyrics")
+                UserDefaults.standard.set("原生简约",forKey:"lyTheme")
+                let key = ProcessInfo.processInfo.environment["TEST_FOLDER"].flatMap(UUID.init(uuidString:)) ?? UUID()
+                let dir = URL.temporaryDirectory.appendingPathComponent(key.uuidString)
+                let library = try LibraryRepository(directory: dir)
+                if library.tracks.isEmpty { try await DemoLibrary.seed(library, at: dir) }
+                appearance = ProcessInfo.processInfo.arguments.contains("--night") ? .dark : .light
+                var effects = Effects()
+                if ProcessInfo.processInfo.arguments.contains("--sound-demo") || ProcessInfo.processInfo.arguments.contains("--sync-demo") {
+                    effects.active = true
+                    effects.equalize = true
+                    effects.eq = SoundPreset.stock[2].eq
+                    effects.mode = .track
+                    effects.soft = true
+                }
+                effects.save()
+                player = PlaybackCoordinator(library)
+                player?.installSystemControls()
+                return
+            }
+            #endif
+            player = try PlaybackCoordinator(LibraryRepository())
+        } catch { failure = error.localizedDescription }
+        player?.installSystemControls()
+    }
+}

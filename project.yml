@@ -1,0 +1,87 @@
+name: Resonance
+options:
+  minimumXcodeGenVersion: "2.49.1"
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: zh-Hans
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "0.6.0"
+    CURRENT_PROJECT_VERSION: "13"
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    revision: e7048f0569f0ba37df26f8357f560b9d25e9a284
+targets:
+  Resonance:
+    type: application
+    platform: iOS
+    sources:
+      - path: Resonance
+    dependencies:
+      - package: ZIPFoundation
+      - framework: build/codecs/ogg.xcframework
+        embed: true
+      - framework: build/codecs/vorbis.xcframework
+        embed: true
+      - framework: build/codecs/opus.xcframework
+        embed: true
+    settings:
+      base:
+        SWIFT_OBJC_BRIDGING_HEADER: Resonance/Core/Audio/OggReader.h
+        PRODUCT_BUNDLE_IDENTIFIER: dev.example.Resonance
+        INFOPLIST_FILE: Config/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+        INFOPLIST_KEY_CFBundleDisplayName: 共鸣
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  ResonanceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Resonance
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.example.ResonanceTests
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+  ResonanceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Resonance
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.example.ResonanceUITests
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+        TEST_TARGET_NAME: Resonance
+schemes:
+  Resonance:
+    build:
+      targets:
+        Resonance: all
+        ResonanceTests: [test]
+        ResonanceUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - ResonanceTests
+        - ResonanceUITests
+    archive:
+      config: Release

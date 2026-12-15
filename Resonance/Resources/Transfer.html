@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>共鸣 · Wi-Fi 传歌</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top right,#354c56,transparent 62%),#10191e;color:#fbf8ee;font:16px/1.55 system-ui,sans-serif}main{width:min(680px,92%);margin:auto;padding:6vh 0}header{display:flex;gap:12px;align-items:center;font-weight:700}svg{width:44px;color:#94edd7}h1{font-size:clamp(32px,6vw,52px);letter-spacing:-.05em;margin:.65em 0 .2em}p,small{color:#bed0d4}section{background:#18262ee6;border:1px solid #485b64;border-radius:24px;padding:24px;margin:24px 0}input,button,label{display:inline-block;border:0;padding:13px 16px;border-radius:14px;font:inherit;margin:5px 0}input{width:min(100%,220px);background:#0b161c;color:white;letter-spacing:.12em}button,label{background:#a6f3db;color:#102925;cursor:pointer;font-weight:600}button:disabled{opacity:.45}label+label,#stop{background:#31454e;color:white}#drop{text-align:center;padding:35px 14px;border:2px dashed #51767b;border-radius:16px}#drop.over{background:#274f52}progress{width:100%;accent-color:#a6f3db}li{overflow-wrap:anywhere}ol{max-height:220px;overflow:auto;padding-left:26px}pre{white-space:pre-wrap;font:inherit} [hidden]{display:none!important}
+</style>
+<main><header><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="4"><path d="M4 22v4m8-12v20m8-29v38m8-32v26m8-20v14m8-9v4"/></svg>共鸣　RESONANCE</header>
+<h1>把音乐送到 iPhone</h1><p>保持手机亮屏并停留在传歌页面。仅在可信 Wi-Fi 内使用，HTTP 不加密。</p>
+<section id="login"><form><strong>与手机配对</strong><p>输入手机上显示的临时验证码。</p><input inputmode="numeric" maxlength="8" autocomplete="off" placeholder="8 位验证码" required><button>连接</button></form></section>
+<section id="files" hidden><div id="drop"><strong>将音乐拖到这里</strong><p>支持音频、歌词、封面与 ZIP</p>
+<label>选择文件<input hidden type="file" multiple></label> <label>选择文件夹<input hidden type="file" multiple webkitdirectory></label></div>
+<ol></ol><progress max="1" value="0"></progress><small id="speed"></small><br>
+<button id="send">上传并导入</button> <button id="stop" disabled>取消</button></section><pre role="status"></pre>
+<small>文件直接传送至本机，关闭服务后会话立即失效。</small></main>
+<script>
+const $=s=>document.querySelector(s),log=$('pre'),go=$('#send'),stopper=$('#stop'),drop=$('#drop');
+let token='',queue=[],active,cancelled=false,done=0;
+function post(path,body='',name=''){
+ return new Promise((ok,fail)=>{
+ const r=active=new XMLHttpRequest();r.open('POST',path);r.setRequestHeader('X-Resonance',token||'pair');
+ if(name)r.setRequestHeader('X-File',encodeURIComponent(name));
+ const start=performance.now();
+ r.upload.onprogress=e=>{if(!name)return;$('progress').value=(done+e.loaded/e.total)/queue.length;
+ $('#speed').textContent=(done+1)+' / '+queue.length+' · '+(e.loaded/1048.576/Math.max(1,performance.now()-start)).toFixed(2)+' MB/s'};
+ r.onload=()=>r.status===200?ok(r.responseText):fail(Error(r.responseText||'请重新连接'));
+ r.onerror=()=>fail(Error('连接中断，请检查手机和 Wi-Fi'));r.onabort=()=>fail(Error('已取消'));r.send(body)
+ })}
+$('form').onsubmit=async e=>{e.preventDefault();try{token=await post('/pair','',$('input').value);$('#login').hidden=true;$('#files').hidden=false;log.textContent='已连接'}catch(e){log.textContent=e.message}};
+function select(list){if(go.disabled)return;queue=Array.from(list).filter(f=>/\.(mp3|flac|wav|wave|m4a|alac|aif|aiff|ogg|opus|oga|aac|caf|mp4|lrc|elrc|ttml|txt|jpg|jpeg|heic|png|zip)$/i.test(f.name));$('ol').replaceChildren();for(const f of queue){let li=document.createElement('li');li.textContent=f.webkitRelativePath||f.name;$('ol').append(li)}log.textContent=queue.length+' 个可上传文件';go.textContent='上传并导入'}
+document.querySelectorAll('[type=file]').forEach(i=>i.onchange=()=>select(i.files));
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.ondragleave();select(e.dataTransfer.files)};
+stopper.onclick=()=>{cancelled=true;active?.abort()};
+go.onclick=async()=>{if(!queue.length)return;go.disabled=true;stopper.disabled=false;cancelled=false;done=0;
+try{await post('/reset');for(let f of queue){if(cancelled)throw Error('已取消');const start=performance.now();log.textContent=f.name;await post('/upload',f,f.webkitRelativePath||f.name);done++;if(done<queue.length)await new Promise(resolve=>setTimeout(resolve,275-(performance.now()-start)))}
+if(cancelled)throw Error('已取消');log.textContent='正在导入，请保持连接…';log.textContent=await post('/commit');queue=[];go.textContent='上传并导入'}
+catch(e){log.textContent=e.message;go.textContent='重新上传';try{await post('/reset')}catch{}}
+finally{go.disabled=false;stopper.disabled=true}};
+</script></html>
