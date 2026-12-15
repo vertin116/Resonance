@@ -87,7 +87,8 @@ struct LyricReader: View {
                         restore?.cancel()
                         browsing = false
                         center(proxy, index)
-                    }.font(.caption.bold()).padding(10).background(.regularMaterial, in: Capsule())
+                    }.font(.caption.bold()).padding(.horizontal,12).frame(minHeight:44)
+                        .background(.regularMaterial, in: Capsule()).accessibilityIdentifier("resume-follow")
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -155,7 +156,7 @@ struct LyricReader: View {
 
     private func verse(_ line: LyricsLine, active: Bool, right: Bool, next: LyricsLine?) -> some View {
         let (kind,tokens) = Karaoke.timeline(line,next:next,enabled:active && words && !reduced,estimateAllowed:style.estimate && !doc.disableEstimate)
-        let middle = centered && !right
+        let middle = centered && line.singer.isEmpty
         return VStack(alignment: right ? .trailing : (middle ? .center : .leading), spacing: 7) {
             Group {
                 if !tokens.isEmpty {

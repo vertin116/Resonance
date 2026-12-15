@@ -29,7 +29,7 @@ struct HomeView: View {
                 List {
                     Section {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(alignment: .top, spacing: 16) {
+                            LazyHStack(alignment: .top, spacing: 16) {
                                 ForEach(records) { song in
                                     Button {
                                         let album = player.library.tracks.filter { $0.album?.id == song.album?.id }
@@ -42,8 +42,8 @@ struct HomeView: View {
                                         }.frame(width: 155, alignment: .leading)
                                     }.buttonStyle(.plain)
                                 }
-                            }
-                        }.listRowSeparator(.hidden)
+                            }.scrollTargetLayout()
+                        }.scrollTargetBehavior(.viewAligned).listRowSeparator(.hidden)
                     } header: {
                         HStack {
                             Text("最近专辑").font(.headline).foregroundStyle(.primary)

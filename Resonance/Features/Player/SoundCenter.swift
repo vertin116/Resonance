@@ -21,26 +21,27 @@ struct SoundCenter: View {
             } footer: {
                 Text("关闭后旁路均衡、响度与声道处理。音效在本地单轨浮点 PCM 上生效，外部设备最终输出未知。")
             }
-            Section("调音") {
+            Section("调音与响度") {
                 NavigationLink { EqualizerPage(engine:engine) } label: {
                     Label("均衡器与前级",systemImage:"slider.vertical.3")
                 }.accessibilityIdentifier("equalizer")
-                NavigationLink("均衡器预设") { PresetsPage(engine:engine) }.accessibilityIdentifier("presets")
-                NavigationLink("ReplayGain 与响度扫描") { GainPage(engine:engine) }.accessibilityIdentifier("loudness")
+                NavigationLink { PresetsPage(engine:engine) } label: { Label("均衡器预设",systemImage:"slider.horizontal.3") }.accessibilityIdentifier("presets")
+                NavigationLink { GainPage(engine:engine) } label: { Label("ReplayGain 与响度扫描",systemImage:"waveform.badge.magnifyingglass") }.accessibilityIdentifier("loudness")
             }
             Section("播放") {
-                NavigationLink("音频信号链与输出") { SignalChain(engine:engine) }.accessibilityIdentifier("signal-chain")
-                NavigationLink("声道与播放过渡") { TransitionPage(engine:engine) }.accessibilityIdentifier("transitions")
-                NavigationLink("睡眠定时器") { TimerPage() }.accessibilityIdentifier("sleep")
+                NavigationLink { SignalChain(engine:engine) } label: { Label("音频信号链与输出",systemImage:"cable.connector") }.accessibilityIdentifier("signal-chain")
+                NavigationLink { TransitionPage(engine:engine) } label: { Label("声道与播放过渡",systemImage:"speaker.wave.2") }.accessibilityIdentifier("transitions")
+                NavigationLink { TimerPage() } label: { Label("睡眠定时器",systemImage:"moon.zzz") }.accessibilityIdentifier("sleep")
             }
         }.navigationTitle("音效中心")
     }
 }
 
 private struct SignalBadge: View {
+    @Environment(\.scenePhase) private var phase
     let engine: AudioPlaybackEngine
     var body: some View {
-        TimelineView(.periodic(from:.now,by:0.25)) { _ in
+        TimelineView(.animation(minimumInterval:0.25,paused:phase != .active || !engine.advancing)) { _ in
             VStack(alignment:.leading,spacing:8) {
                 Label(engine.signalState,systemImage:"waveform").font(.headline)
                 if let unit = engine.processor, engine.effects.active, unit.status(0)>0 {
@@ -66,6 +67,14 @@ private struct ResponseGraph: View {
     var body: some View {
         let values = eq.curve(rate)
         Canvas { context,size in
+            let upper = max(21,min(20000,rate*0.4998))
+            for frequency in [100.0,1000,10000] where frequency < upper {
+                let x = log(frequency/20)/log(upper/20)*size.width
+                var guide = Path()
+                guide.move(to:CGPoint(x:x,y:0))
+                guide.addLine(to:CGPoint(x:x,y:size.height))
+                context.stroke(guide,with:.color(.secondary.opacity(0.16)),lineWidth:1)
+            }
             for y in [0.125,0.5,0.875] {
                 var grid = Path()
                 grid.move(to:CGPoint(x:0,y:y*size.height))
@@ -79,8 +88,14 @@ private struct ResponseGraph: View {
                 if i == 0 { line.move(to:CGPoint(x:x,y:y)) }
                 else { line.addLine(to:CGPoint(x:x,y:y)) }
             }
+            var fill = line
+            fill.addLine(to:CGPoint(x:size.width,y:size.height/2))
+            fill.addLine(to:CGPoint(x:0,y:size.height/2))
+            fill.closeSubpath()
+            context.fill(fill,with:.color(.teal.opacity(0.14)))
             context.stroke(line,with:.linearGradient(Gradient(colors:[.teal,.blue,.indigo]),startPoint:.zero,endPoint:CGPoint(x:size.width,y:0)),lineWidth:3)
         }.frame(height:114).accessibilityLabel("均衡频响预览，正负 16 分贝")
+            .accessibilityValue("最低 " + dbText(values.min() ?? 0) + "，最高 " + dbText(values.max() ?? 0))
         HStack { Text("20 Hz"); Spacer(); Text("0 dB 中线"); Spacer(); Text("\(Int(min(20000,rate*0.4998))) Hz") }
             .font(.caption2).foregroundStyle(.secondary)
     }

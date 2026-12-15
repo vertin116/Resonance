@@ -1,33 +1,31 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
-
     var body: some View {
         Form {
-            Section("显示") {
-                Picker("外观", selection: $appearance) {
-                    ForEach(Appearance.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-            }
             Section {
+                NavigationLink { ThemeSettings() } label: {
+                    Label("外观与播放器",systemImage:"circle.lefthalf.filled")
+                }.accessibilityIdentifier("theme-settings")
                 NavigationLink { SoundCenter() } label: { Label("音效中心",systemImage:"slider.horizontal.3") }
                     .accessibilityIdentifier("sound-center")
             }
-            Section("音乐库") {
+            Section("歌词与联网补全") {
                 NavigationLink("歌词动画") { AnimationSettings() }.accessibilityIdentifier("animation-settings")
                 NavigationLink("歌词与联网") { LyricsSettings() }.accessibilityIdentifier("lyric-settings")
                 NavigationLink("批量补全") { BatchView() }.accessibilityIdentifier("batch")
+            }
+            Section("音乐库") {
+                NavigationLink("智能歌单与筛选") { SmartLibrary() }.accessibilityIdentifier("smart")
                 NavigationLink { ScanView(single: nil) } label: {
                     Label("重新扫描音乐信息", systemImage: "arrow.clockwise")
                 }.accessibilityIdentifier("scan-library")
             }
-            Section("数据管理") {
+            Section("导入与无线传歌") {
                 NavigationLink("Wi-Fi 传歌") { TransferView() }.accessibilityIdentifier("transfer")
                 NavigationLink("批量导入与重复处理") { ImportDesk() }.accessibilityIdentifier("import-desk")
-                NavigationLink("智能歌单与筛选") { SmartLibrary() }.accessibilityIdentifier("smart")
+            }
+            Section("存储与备份") {
                 NavigationLink("存储空间") { SpaceView() }.accessibilityIdentifier("space")
                 NavigationLink("备份与恢复") { BackupView() }.accessibilityIdentifier("backup")
             }

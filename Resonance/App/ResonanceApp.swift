@@ -11,10 +11,10 @@ struct ResonanceApp: App {
         WindowGroup {
             Group {
                 if let player {
-                    RootView().id(ObjectIdentifier(player.library)).environment(player)
+                    RootView().modifier(LibraryTheme()).id(ObjectIdentifier(player.library)).environment(player)
                 } else if let failure {
                     ContentUnavailableView("无法打开音乐库", systemImage: "externaldrive.badge.exclamationmark",
-                                           description: Text(failure))
+                                           description: Text(failure + " 请检查设备存储空间，保留应用数据并重新启动。"))
                 } else {
                     ProgressView().task { await openLibrary() }
                 }
@@ -31,12 +31,13 @@ struct ResonanceApp: App {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--test-library") {
                 UserDefaults.standard.register(defaults: ["allow-LRCLIB": true,"allow-MusicBrainz": true])
+                UserDefaults.standard.removeObject(forKey:"defaultStage")
                 UserDefaults.standard.set(false, forKey: "showLyrics")
                 UserDefaults.standard.set("原生简约",forKey:"lyTheme")
                 let key = ProcessInfo.processInfo.environment["TEST_FOLDER"].flatMap(UUID.init(uuidString:)) ?? UUID()
                 let dir = URL.temporaryDirectory.appendingPathComponent(key.uuidString)
                 let library = try LibraryRepository(directory: dir)
-                if library.tracks.isEmpty { try await DemoLibrary.seed(library, at: dir) }
+                if library.tracks.isEmpty && !ProcessInfo.processInfo.arguments.contains("--empty-library") { try await DemoLibrary.seed(library, at: dir) }
                 appearance = ProcessInfo.processInfo.arguments.contains("--night") ? .dark : .light
                 var effects = Effects()
                 if ProcessInfo.processInfo.arguments.contains("--sound-demo") || ProcessInfo.processInfo.arguments.contains("--sync-demo") {

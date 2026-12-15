@@ -172,6 +172,7 @@ final class ResonanceUITests: XCTestCase {
         app.tabBars.buttons.element(boundBy: 3).tap()
         let scan = app.descendants(matching: .any)["scan-library"].firstMatch
         XCTAssertTrue(scan.waitForExistence(timeout: 10))
+        if scan.frame.maxY >= expand.frame.minY - 12 { app.swipeUp() }
         capture("ScanEntry")
         scan.tap()
         XCTAssertTrue(app.buttons["scan-all"].firstMatch.waitForExistence(timeout: 8))
@@ -439,6 +440,67 @@ final class ResonanceUITests: XCTestCase {
                 capture("WiFiRunning")
             } else { back() }
         }
+        app.terminate()
+    }
+
+    @MainActor func testDesignTour() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["TEST_FOLDER"] = UUID().uuidString
+        app.launchArguments = ["--test-library","--empty-library","-AppleLanguages","(zh-Hans)"]
+        func press(_ id: String) {
+            let target = app.descendants(matching:.any)[id].firstMatch
+            XCTAssertTrue(target.waitForExistence(timeout:25),id)
+            target.tap()
+        }
+        func back() {
+            let item = app.navigationBars.buttons.firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout:12))
+            item.tap()
+        }
+        func segment(_ index: Int) {
+            let button = app.segmentedControls.firstMatch.buttons.element(boundBy:index)
+            XCTAssertTrue(button.waitForExistence(timeout:15))
+            button.tap()
+        }
+        app.launch()
+        press("open-library")
+        XCTAssertTrue(app.segmentedControls.firstMatch.waitForExistence(timeout:15))
+        capture("EmptyLibrary")
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--empty-library" }
+        app.launch()
+        XCTAssertTrue(app.buttons["song-Studio"].firstMatch.waitForExistence(timeout:40))
+        press("open-library")
+        segment(2)
+        XCTAssertTrue(app.descendants(matching:.any)["album-entry"].firstMatch.waitForExistence(timeout:15))
+        capture("Albums")
+        press("album-entry")
+        XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout:15))
+        capture("AlbumDetail")
+        back()
+        segment(1)
+        press("artist-entry")
+        XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout:15))
+        capture("ArtistDetail")
+        back()
+        segment(0)
+        XCTAssertTrue(app.buttons["song-Studio"].firstMatch.waitForExistence(timeout:15))
+        app.swipeUp()
+        app.swipeDown()
+        press("song-Studio")
+        for _ in 0..<3 {
+            press("expand-player")
+            press("collapse")
+            XCTAssertTrue(app.buttons["expand-player"].firstMatch.waitForExistence(timeout:15))
+        }
+        app.tabBars.buttons.element(boundBy:3).tap()
+        press("theme-settings")
+        capture("ThemeSettings")
+        press("theme-black")
+        capture("PureBlack")
+        press("theme-light")
+        back()
         app.terminate()
     }
 

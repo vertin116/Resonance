@@ -352,7 +352,7 @@ private struct QueueView: View {
                 Text(track.performer).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(clockText(track.duration)).font(ResonanceDesign.caption).foregroundStyle(draft == nil ? Color.secondary : Color.primary)
+            Text(clockText(track.duration)).font(ResonanceDesign.caption).foregroundStyle(.secondary)
         }.contentShape(Rectangle())
     }
 }
