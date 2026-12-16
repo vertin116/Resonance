@@ -1,5 +1,11 @@
 # 构建与安装
 
+## 0.7.0 (14)
+
+[第 6 次公开构建](https://github.com/vertin116/Resonance/actions/runs/49521020903)使用标准 macos-26、Xcode 26.6、Swift 6.3.3 与 iOS 26.5 SDK，提交 eb4ad09。保留 iOS 18、Swift 6 严格并发和 dev.example.Resonance。第一次编译发现队列时长误引用进度草稿，修正后通过 Debug 测试构建和 Release 设备构建。
+
+未签名 IPA 的 SHA-256 为 8757101835228a137b0dbf41d7fdcda35f400791b25e79efa514eb1765923598。核对两份归档的 Actions 摘要与内部 CRC，主程序及三份框架均为 arm64，无签名加载命令。保留后台音频、局域网说明和三个许可，未打入测试样本 JSON。按[真机清单](DEVICE-0.7.0.md)签署后再安装。
+
 ## 0.6.0 (13)
 
 [公开工作流 #3](https://github.com/vertin116/Resonance/actions/runs/49499311313) 在标准 macos-26 节点运行成功，提交 863e5c8。Xcode 26.6、Swift 6.3.3、严格并发、iOS SDK 26.5、最低 iOS 18。测试和 iPhoneOS Release 均通过，Bundle Identifier 沿用 dev.example.Resonance。生成物为未签名 IPA，SHA-256 为 dc08920924e6073e2a95dea5af3f2742ec6accaf101c94314b57b2be2ed29b84。

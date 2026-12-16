@@ -4,7 +4,7 @@
 
 **iOS 18+ · Swift 6 · SwiftUI · SwiftData**
 
-**0.6.0 (13)** 已完成[模拟器回归和未签名 Release 构建](https://github.com/vertin116/Resonance/actions/runs/49499311313)。63 项 XCTest 和 6 项 XCUITest 通过。真机升级、后台和外部音频路由仍需验收。详见[验证记录](docs/TESTING.md)。
+**0.7.0 (14)** 已完成[模拟器回归和未签名 Release 构建](https://github.com/vertin116/Resonance/actions/runs/49521020903)。69 项 XCTest 和 7 项 XCUITest 通过。真机升级、后台和外部音频路由仍需验收。详见[验证记录](docs/TESTING.md)。
 
 ## 实际界面
 
@@ -16,7 +16,7 @@
 | :---: | :---: | :---: |
 | ![处理链状态与调音入口](docs/screenshots/SoundCenter.png) | ![图形 EQ 和组合频响](docs/screenshots/GraphicEQ.png) | ![真实 PCM 频谱与电平](docs/screenshots/Spectrum.png) |
 
-来自 0.6.0 的 iOS 模拟器运行。第二组取自[音效中心测试](https://github.com/vertin116/Resonance/actions/runs/49487725622)，该用例通过，当轮另有两项 UI 测试失败。音频、封面与歌词由 [DEBUG 示例库](Resonance/App/DemoLibrary.swift) 生成。截图已去除元数据。
+来自 [0.7.0 模拟器回归](https://github.com/vertin116/Resonance/actions/runs/49521020903)。音频、封面与歌词由 [DEBUG 示例库](Resonance/App/DemoLibrary.swift) 生成。截图已去除元数据。
 
 ## 从第一首歌开始
 
@@ -25,6 +25,8 @@
 3. 歌词偏慢时，在「管理歌词 → 歌词同步校准」选择提前。整首逐渐偏移时可用双点校准。不同耳机可单独保存偏移。0.5.1 仍有轻微歌词延迟反馈。
 
 ## 功能
+
+- **0.7.0 界面**　[外观与播放器](docs/UI-0.7.0.md)提供主题、封面背景、默认布局和歌词对齐。专辑网格适配屏宽，可在本地搜索歌单，搜索历史默认关闭。
 
 - **音乐库**　支持文件夹及 ZIP 导入、搜索、收藏、歌单、队列、批量管理、备份与恢复。应用操作本地副本，重新扫描保留用户编辑。轻量备份需要另备原音频。
 - **播放**　使用 AVPlayer 和系统媒体控制，支持后台播放。Ogg Vorbis 和 Opus 可回退到本机 PCM 缓存。锁屏、蓝牙及 AirPlay 仍需按版本实机复测。
@@ -59,7 +61,7 @@ python -m unittest discover -s scripts -v
 
 未签名 IPA 无法直接安装。用 Xcode 打开生成的工程，连接并选择已授权的 iPhone，在 Signing & Capabilities 选择可用的开发团队和签名配置，再运行。设备可能需要开启开发者模式。详见 [Apple 设备运行指南](https://developer.apple.com/documentation/xcode/running-your-app-in-simulator-or-on-a-device)。
 
-覆盖升级前，先导出完整备份到应用外并校验。保留原签名身份和应用标识 `dev.example.Resonance`，不要先卸载。更换应用标识可能导致新安装无法访问旧库。详见[构建与签名](docs/BUILD.md)和[真机验收单](docs/DEVICE-0.6.0.md)。
+覆盖升级前，先导出完整备份到应用外并校验。保留原签名身份和应用标识 `dev.example.Resonance`，不要先卸载。更换应用标识可能导致新安装无法访问旧库。详见[构建与签名](docs/BUILD.md)和[真机验收单](docs/DEVICE-0.7.0.md)。
 
 ## 文档与授权
 
