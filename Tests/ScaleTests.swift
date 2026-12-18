@@ -45,7 +45,7 @@ final class ScaleTests: XCTestCase {
             let result = await model.run(urls,into:db)
             let elapsed = Date().timeIntervalSince(start)
             monitor.cancel()
-            XCTAssertEqual(result.songs,count,String(result.errors.prefix(2)))
+            XCTAssertEqual(result.songs,count,result.errors.prefix(2).joined(separator:","))
             try await Task.sleep(for:.seconds(1))
             let after = Self.resident()
             let stats = await StorageStats.scan(db.files)
