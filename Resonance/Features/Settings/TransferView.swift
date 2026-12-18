@@ -65,17 +65,17 @@ struct TransferView: View {
                 Section("在同一 Wi-Fi 的浏览器打开") {
                     Text(status.address).font(.headline.monospaced()).textSelection(.enabled)
                         .accessibilityIdentifier("transfer-address")
+                    #if DEBUG
+                    if status.address.contains("127.0.0.1") {
+                        Button("查看本机浏览器") { browser = true }.accessibilityIdentifier("transfer-browser")
+                    }
+                    #endif
                     if let qr {
                         Image(uiImage:qr).interpolation(.none).resizable().scaledToFit()
                             .frame(height:132).padding(10).background(.white).frame(maxWidth:.infinity)
                     }
                     LabeledContent("临时验证码") { Text(status.code).font(.title2.bold().monospacedDigit()) }
                     LabeledContent("配对设备",value:status.peer.isEmpty ? "等待连接" : status.peer)
-                    #if DEBUG
-                    if status.address.contains("127.0.0.1") {
-                        Button("查看本机浏览器") { browser = true }.accessibilityIdentifier("transfer-browser")
-                    }
-                    #endif
                 }
                 Section("本次传输") {
                     if !status.name.isEmpty {

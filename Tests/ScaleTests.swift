@@ -18,6 +18,13 @@ final class ScaleTests: XCTestCase {
         let base = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let fm = FileManager.default
         try fm.createDirectory(at:base,withIntermediateDirectories:true)
+        defer {
+            // Only remove fixtures and media. SQLite files belong to the test process.
+            for url in (try? fm.contentsOfDirectory(at:base,includingPropertiesForKeys:nil)) ?? [] {
+                if url.pathExtension == "wav" { try? fm.removeItem(at:url) }
+                else { try? fm.removeItem(at:url.appendingPathComponent("Media")) }
+            }
+        }
         let seed = base.appendingPathComponent("base.wav")
         try TestTone.write(seed,seconds:1)
         for count in [100,500,1000] {

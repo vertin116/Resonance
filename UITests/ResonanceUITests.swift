@@ -199,8 +199,9 @@ final class ResonanceUITests: XCTestCase {
             tap("open-library")
             tap("song-Studio")
             tap("expand-player")
-            tap("lyrics-mode")
             tap("pause-track")
+            wait("play-track")
+            showLyrics(app)
             wait("translate-toggle")
         }
         func wait(_ id: String) {
@@ -439,6 +440,8 @@ final class ResonanceUITests: XCTestCase {
             }
             if id == "transfer" {
                 tap("transfer-start")
+                let address = app.descendants(matching:.any)["transfer-address"].firstMatch
+                XCTAssertTrue(address.waitForExistence(timeout:30),"Loopback listener must publish its address")
                 tap("transfer-browser")
                 Thread.sleep(forTimeInterval:2)
                 capture("BrowserUpload")

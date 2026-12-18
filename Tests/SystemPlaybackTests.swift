@@ -8,7 +8,7 @@ final class SystemPlaybackTests: XCTestCase {
     func testSessionNotificationBridgeAndQueueContinuity() async throws {
         let dir = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let db = try LibraryRepository(directory: dir)
+        let db = try LibraryRepository(directory: dir,transientStore:true)
         let url = dir.appendingPathComponent("bridge.wav")
         try TestTone.write(url, seconds: 12)
         let song = try await db.add(url)
@@ -44,9 +44,12 @@ final class SystemPlaybackTests: XCTestCase {
     @MainActor
     func testFavoritesSurviveReopen() async throws {
         let dir = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        // Three on-disk containers can outlive the test via Core Data's autorelease pool.
+        // Clean media here. Leave SQLite and its sidecars to the ephemeral simulator sandbox.
+        defer { try? FileManager.default.removeItem(at:dir.appendingPathComponent("Media")) }
         let db = try LibraryRepository(directory: dir)
         let source = dir.appendingPathComponent("like.wav")
+        defer { try? FileManager.default.removeItem(at:source) }
         try TestTone.write(source)
         let song = try await db.add(source)
         try db.favorite(song)
