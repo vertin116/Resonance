@@ -217,3 +217,24 @@ GitHub API 仓库及递归树快照，以下五库均未归档。日期为 pushe
 | Namida | 12-03 | [LICENSE](https://github.com/namidaco/namida/blob/15ec3666193b9a3a713f3fab8036e9cfeb6f9bb5/LICENSE) 个人用途 EULA，源码可见 [miniplayer_controller.dart](https://github.com/namidaco/namida/blob/15ec3666193b9a3a713f3fab8036e9cfeb6f9bb5/lib/controller/miniplayer_controller.dart) | 队列重排与收起冲突需隔离，不移植 |
 | AMLL | 11-28 | AGPL-3.0 [focus.ts](https://github.com/amll-dev/applemusic-like-lyrics/blob/4d8e0270e95c49cb061599de9d08ecf93c0147eb/packages/core/src/lyric-player/base/focus.ts) | 间奏焦点与渲染分开，沿用原同步引擎 |
 | SFBAudioEngine | 11-23 | MIT [AudioPlayer.mm](https://github.com/sbooth/SFBAudioEngine/blob/41196de9db8332562be32f9fec216f1760e09407/Sources/CSFBAudioEngine/Player/AudioPlayer.mm) | 播放状态与渲染通知分离，保留现有 AVPlayer |
+
+## 0.7.1 · 2026-12-18 后台与来源核查
+
+### iOS 执行边界
+
+- [Apple 后台机制选择](https://developer.apple.com/documentation/BackgroundTasks/choosing-background-strategies-for-your-app)和[延长应用执行](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time)。iOS 18 用短时 assertion 完成当前操作，过期立即保存并释放。BGProcessingTask 的启动由系统择机安排，不符合用户点按即导入及外部文件授权期限的需要。后台 URLSession 适用于符合条件的远端文件传输，不能托管局域网监听、解压或本地转码。
+- [持续任务实现示例](https://developer.apple.com/documentation/BackgroundTasks/performing-long-running-tasks-on-ios-and-ipados)及 [BGContinuedProcessingTask](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtask)。核对官方 Swift 代码中的注册、提交、进度与过期回调。iOS 26 前台发起时用 fail 策略，不能立刻获得资源就沿用短时机制。无额外 GPU 权限。文件保护、锁屏、文件提供商与系统终止仍可能中断任务。
+- [Foundation applyingTransform](https://developer.apple.com/documentation/foundation/nsstring/applyingtransform%28_%3Areverse%3A%29) 返回可选结果。选 ICU Traditional-Simplified 正反转换，仅处理展示副本，不加载 OpenCC 词典。词边界不可靠时保留原句。
+
+### 代码和歌词内容分开评估
+
+GitHub API 核对三库均未归档，日期为最近推送快照。没有引入以下项目代码或打包歌词数据。
+
+| 资料 | 维护及许可 | 结论 |
+| --- | --- | --- |
+| [LDDC 来源模块](https://github.com/chenmozhijin/LDDC/tree/main/LDDC/core/api/lyrics) | 2026-12-11，GPL-3.0 | 抽查 kg、ne、qm 的 search、get_lyrics，以及 lrclib 和 local。Python 端拆分来源和解析的方式可借鉴。没有将这些实现移植到 MIT 工程。 |
+| [AMLL](https://github.com/amll-dev/applemusic-like-lyrics) | 2026-11-28，AGPL-3.0 | 逐词显示组件独立于内容检索。复用本工程原生时间轴和 TTML 子集。 |
+| [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) | 2026-12-18，仓库标注 CC0-1.0 | 提交关联一个或多个平台 ID，审核说明的质量保证有版本限制。缺乏本地文件到确定音源的可靠映射，未确认每首原词与翻译均获再分发许可。 |
+| [LRCLIB API](https://lrclib.net/docs) | 文档仍允许匿名访问，未注册客户端限流更严格 | 保留 GET /api/search。v2 搜索摘要不带全文，未切换。继续按响应状态和 Retry-After 处理，避免批量并发。 |
+
+核对[腾讯音乐](https://www.tencentmusic.com/)、[酷狗开放平台](https://open.kugou.com/)公开信息和 LDDC 对网易云音乐、QQ 音乐、酷狗的来源划分。未证实可向本项目提供免授权、稳定且允许本地保存的逐字歌词接口。没有调用私有接口，也未得到可比较的中文覆盖率样本。MGG、MFLAC、QMC 未取得受保护内容的官方解码授权。已知明文格式仍须通过容器和音频校验。未使用用户音乐参与联网验证。

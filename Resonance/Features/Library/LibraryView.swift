@@ -78,6 +78,8 @@ struct LibraryView: View {
             }
             if imports.running {
                 LibraryImportProgress()
+            } else if imports.canResume || imports.hasFailures {
+                NavigationLink("导入任务 · " + imports.journal.phase.rawValue) { ImportDesk() }
             }
             if remember && searchOnly && filter.isEmpty && !history.isEmpty {
                 Section("最近搜索") {
@@ -281,7 +283,7 @@ private struct LibraryImportProgress: View {
                 VStack(alignment: .leading) {
                     Text(imports.label).lineLimit(1).font(.caption)
                     if imports.journal.total > 0 { ProgressView(value: imports.fraction) } else { ProgressView() }
-                    Button("取消导入", role: .cancel) { imports.cancel(player.library) }
+                    Button("暂停导入") { imports.pause() }
                 }
     }
 }

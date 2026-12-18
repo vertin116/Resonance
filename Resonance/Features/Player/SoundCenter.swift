@@ -313,7 +313,6 @@ private struct GainPage: View {
                 Toggle("根据峰值限制增益",isOn:$engine.effects.prevent)
                 SignalBadge(engine:engine)
             } footer: { Text("专辑标签缺失时使用单曲值，再尝试本机扫描，均缺失时不作调整。目标 −18 LUFS，最多提升 18 dB。峰值限制作用于响度级，不包含后续均衡器提升。") }
-            Section("当前歌曲") { GainDetails(tags:current) }
             Section {
                 if job != nil {
                     ProgressView(value:progress)
@@ -324,6 +323,7 @@ private struct GainPage: View {
                 }
                 if !message.isEmpty { Text(message) }
             } footer: { Text("离开页面停止。逐首分析本机可解码的单声道和立体声，保存独立结果，不改写标签。静音、过短、超过六小时或缺少解码缓存时可能失败。") }
+            Section("当前歌曲") { GainDetails(tags:current) }
         }.navigationTitle("ReplayGain")
         .onDisappear { job?.cancel() }
         .task(id:player.current?.id) {

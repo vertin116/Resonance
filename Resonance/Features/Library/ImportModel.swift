@@ -16,7 +16,7 @@ import SwiftUI
     private var throttled = false
     private var live: LibraryRepository?
     var canResume: Bool { !running && !journal.sources.isEmpty && journal.phase.resumable }
-    var hasFailures: Bool { !running && !journal.failures.isEmpty && !journal.sources.isEmpty }
+    var hasFailures: Bool { !running && (!journal.failures.isEmpty || journal.phase == .failed) && !journal.sources.isEmpty }
 
     func restore(_ library: LibraryRepository) {
         guard !running, let record = ImportJournal.load(library.files) else { return }
@@ -254,8 +254,8 @@ import SwiftUI
         } catch is CancellationError { journal.phase = interrupted ?? .cancelled }
         catch { summary.errors.append(error.localizedDescription); journal.phase = .failed }
         if journal.phase == .done || journal.phase == .cancelled {
-            releaseInbox(files)
             journal.sources = []
+            releaseInbox(files)
             journal.planned = [:]
         }
         do { try checkpoint() } catch { report = "任务记录保存失败 · " + error.localizedDescription }
@@ -267,6 +267,7 @@ struct ImportDesk: View {
     @Environment(ImportModel.self) private var model
     @Environment(PlaybackCoordinator.self) private var player
     @State private var confirm = false
+    @State private var discard = false
     var body: some View {
         @Bindable var imports = model
         Form {
@@ -282,8 +283,8 @@ struct ImportDesk: View {
             }.disabled(model.running || model.canResume)
             Section("最近一次导入") {
                 if model.running || model.journal.total > 0 || model.canResume {
-                Text(model.journal.phase.rawValue).font(.headline)
-                Text("总计 \(model.journal.total) · 已处理 \(model.journal.processed) · 等待 \(max(0,model.journal.total-model.journal.processed))")
+                    Text(model.journal.phase.rawValue).font(.headline)
+                    Text("总计 \(model.journal.total) · 已处理 \(model.journal.processed) · 等待 \(max(0,model.journal.total-model.journal.processed))")
                 }
                 if model.running {
                     Text(model.label)
@@ -317,7 +318,7 @@ struct ImportDesk: View {
                 #endif
                 if model.hasFailures && !model.canResume {
                     if model.journal.inbox != nil {
-                        Button("丢弃失败的传歌暂存文件",role:.destructive) { model.cancel(player.library) }
+                        Button("丢弃失败的传歌暂存文件",role:.destructive) { discard = true }
                     }
                     Button("重试失败文件") { model.resume(player.library) }
                 }
@@ -326,6 +327,9 @@ struct ImportDesk: View {
         }.navigationTitle("批量导入")
         .confirmationDialog("确认用所选文件更新内容完全相同的副本？",isPresented:$confirm) {
             Button("确认并选择",role:.destructive) { model.replaceConfirmed = true; model.picking = true }
+        }
+        .confirmationDialog("丢弃未成功导入的传歌暂存文件？已导入的音乐将保留。",isPresented:$discard,titleVisibility:.visible) {
+            Button("丢弃暂存",role:.destructive) { model.cancel(player.library) }
         }
         .onDisappear { if !model.running { model.policy = .skip } }
     }

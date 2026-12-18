@@ -37,7 +37,7 @@ actor PublicCatalog {
         config.httpCookieStorage = nil
         config.timeoutIntervalForRequest = 12
         config.timeoutIntervalForResource = 24
-        config.httpAdditionalHeaders = ["User-Agent":"Resonance/0.6.0 (https://github.com/vertin116/Resonance)"]
+        config.httpAdditionalHeaders = ["User-Agent":"Resonance/0.7.1 (https://github.com/vertin116/Resonance)"]
         session = URLSession(configuration: config)
     }
 

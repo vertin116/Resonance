@@ -259,6 +259,12 @@ final class ResonanceUITests: XCTestCase {
         app.launch()
         func press(_ id: String) {
             let item = app.descendants(matching:.any)[id].firstMatch
+            let mini = app.buttons["expand-player"].firstMatch
+            if ["scan-gain","signal-chain","transitions","sleep","loudness","presets"].contains(id) {
+                if !item.waitForExistence(timeout:4) || !item.isHittable || (mini.exists && item.frame.maxY > mini.frame.minY) {
+                    app.swipeUp()
+                }
+            }
             XCTAssertTrue(item.waitForExistence(timeout:20),id)
             if !item.isHittable { app.swipeUp() }
             item.tap()
