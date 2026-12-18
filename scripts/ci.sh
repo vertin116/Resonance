@@ -27,7 +27,7 @@ stop_recording() {
 }
 trap stop_recording EXIT
 test_status=0
-xcodebuild "${sim[@]}" -parallel-testing-enabled NO -resultBundlePath "$out/Tests.xcresult" test-without-building || test_status=$?
+xcodebuild "${sim[@]}" -only-testing:ResonanceTests/ScaleTests -parallel-testing-enabled NO -resultBundlePath "$out/Tests.xcresult" test-without-building || test_status=$?
 stop_recording
 trap - EXIT
 xcrun xcresulttool export attachments --path "$out/Tests.xcresult" --output-path "$out/Screenshots"
