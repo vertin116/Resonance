@@ -47,7 +47,7 @@ struct SettingsView: View {
                         }
                     }
                     .navigationTitle("开源许可")
-                }
+                }.accessibilityIdentifier("licenses")
             }
         }
         .navigationTitle("设置")

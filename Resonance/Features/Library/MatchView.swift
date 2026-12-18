@@ -300,7 +300,7 @@ private struct CandidatePreview: View {
             .task {
                 image = hit.artwork
                 if let raw = hit.lyrics {
-                    preview = await Task.detached { try? LyricsParser.parse(raw) }.value
+                    preview = await Task.detached { try? ChineseDisplay.preference.project(LyricsParser.parse(raw)) }.value
                 }
                 if let id = hit.release {
                     do { image = try await Discovery().artwork(id) }

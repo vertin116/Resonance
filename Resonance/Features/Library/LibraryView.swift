@@ -77,11 +77,7 @@ struct LibraryView: View {
                 }.pickerStyle(.segmented).listRowSeparator(.hidden)
             }
             if imports.running {
-                VStack(alignment: .leading) {
-                    Text(imports.label).lineLimit(1).font(.caption)
-                    ProgressView(value: imports.fraction)
-                    Button("取消导入", role: .cancel) { imports.cancel(player.library) }
-                }
+                LibraryImportProgress()
             }
             if remember && searchOnly && filter.isEmpty && !history.isEmpty {
                 Section("最近搜索") {
@@ -275,5 +271,17 @@ struct TrackRows: View {
         if let index = tracks.firstIndex(where: { $0.id == track.id }) {
             player.play(tracks, at: index)
         }
+    }
+}
+
+private struct LibraryImportProgress: View {
+    @Environment(ImportModel.self) private var imports
+    @Environment(PlaybackCoordinator.self) private var player
+    var body: some View {
+                VStack(alignment: .leading) {
+                    Text(imports.label).lineLimit(1).font(.caption)
+                    if imports.journal.total > 0 { ProgressView(value: imports.fraction) } else { ProgressView() }
+                    Button("取消导入", role: .cancel) { imports.cancel(player.library) }
+                }
     }
 }

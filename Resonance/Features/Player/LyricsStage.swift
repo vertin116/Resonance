@@ -196,6 +196,8 @@ struct LyricsStage: View {
     let song: Track
     @Environment(PlaybackCoordinator.self) private var player
     @State private var model = LyricTranslation()
+    @State private var projected: LyricsDocument?
+    @AppStorage(ChineseDisplay.key) private var script = ChineseDisplay.simplified
     @State private var panel = false
     @State private var mode = Karaoke.Mode.line
     var style = KaraokeStyle()
@@ -213,7 +215,13 @@ struct LyricsStage: View {
     var body: some View {
         VStack(spacing: 0) {
             if let document = model.display {
-                LyricReader(doc:document,currentSong:true,onMode:{ mode = $0 }).id(document.id)
+                LyricReader(doc:projected?.id == document.id ? (projected ?? document) : document,currentSong:true,onMode:{ mode = $0 }).id(document.id)
+                    .task(id:model.displayRevision.uuidString + script.rawValue) {
+                        let choice = script
+                        let worker = Task.detached(priority:.userInitiated) { choice.project(document) }
+                        let value = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+                        if !Task.isCancelled { projected = value }
+                    }
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--sync-demo") {
                     Button(player.engine.transitionReport) { player.engine.beginMeasurement() }

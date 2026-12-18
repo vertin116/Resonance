@@ -31,6 +31,7 @@ extension LyricLanguages {
 
 @MainActor @Observable final class LyricTranslation {
     var page: BilingualPage?
+    var displayRevision = UUID()
     var display: LyricsDocument?
     var choice = TranslationChoice.preferred
     var language = ""
@@ -91,6 +92,7 @@ extension LyricLanguages {
         guard let page else { return }
         let doc = page.display(choice,preferHuman:preferHuman)
         display = doc
+        displayRevision = UUID()
         hasText = doc.lines.contains { !$0.translation.isEmpty }
         hasRoman = doc.lines.contains { !$0.pronunciation.isEmpty }
         var labels = [String]()

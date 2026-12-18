@@ -152,7 +152,7 @@ private struct LyricEditor: View {
                     Button(preview == nil ? "同步预览" : "返回编辑") {
                         focused = false
                         do {
-                            if preview == nil { preview = try draft.document() } else { preview = nil }
+                            if preview == nil { preview = ChineseDisplay.preference.project(try draft.document()) } else { preview = nil }
                             errorText = nil
                         } catch { errorText = error.localizedDescription }
                     }

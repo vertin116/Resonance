@@ -23,6 +23,7 @@ final class ResonanceTests: XCTestCase {
         let host = Bundle.main
         XCTAssertEqual(host.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "共鸣")
         XCTAssertNotNil(UIColor(named: "AccentColor", in: host, compatibleWith: nil))
-        XCTAssertEqual(host.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["audio"])
+        XCTAssertEqual(host.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["audio","processing"])
+        XCTAssertEqual(host.object(forInfoDictionaryKey:"BGTaskSchedulerPermittedIdentifiers") as? [String],["dev.example.Resonance.import"])
     }
 }

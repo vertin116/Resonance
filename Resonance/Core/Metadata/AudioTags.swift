@@ -22,10 +22,17 @@ struct AudioTags: Sendable {
     var embeddedArtist = false
 
     static func read(_ url: URL, fallback: String, artwork: URL? = nil) async throws -> Self {
+        if ["wav","wave"].contains(url.pathExtension.lowercased()) {
+            let input = try FileHandle(forReadingFrom:url)
+            defer { try? input.close() }
+            if try input.seekToEnd() < 44 { throw MusicError.invalid }
+        }
         let extra = try ContainerTags.read(url)
         let target = artwork ?? url.deletingLastPathComponent().appendingPathComponent("cover.jpg")
         var tags: Self
-        if let duration = extra.duration {
+        if extra.plainWave, let pcm = try? validatedPCM(url,fallback:fallback) {
+            tags = pcm
+        } else if let duration = extra.duration {
             try await OggPlayback.prepare(url, info: extra)
             tags = Self(title: fallback, duration: duration)
             tags.codec = extra.codec
@@ -56,6 +63,22 @@ struct AudioTags: Sendable {
     static func asset(_ url: URL) -> AVURLAsset {
         if url.pathExtension.lowercased() == "aac" { return AVURLAsset(url: url) }
         return AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    }
+
+    // RIFF INFO is already parsed. Containers with auxiliary metadata still use AVURLAsset.
+    private static func validatedPCM(_ url:URL,fallback:String) throws -> Self {
+        let file = try AVAudioFile(forReading:url)
+        let format = file.fileFormat
+        let desc = format.streamDescription.pointee
+        guard desc.mFormatID == kAudioFormatLinearPCM, (1...2).contains(format.channelCount),
+              (8000...192000).contains(format.sampleRate), file.length > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:1024)
+        else { throw MusicError.invalid }
+        try file.read(into:buffer,frameCount:1024)
+        guard buffer.frameLength > 0 else { throw MusicError.broken }
+        let rate = format.sampleRate
+        return Self(title:fallback,duration:Double(file.length)/rate,codec:"PCM",rate:rate,
+                    bits:Int(desc.mBitsPerChannel),bitRate:Int(rate)*Int(desc.mBytesPerFrame)*8,channels:Int(format.channelCount))
     }
 
     private static func native(_ url: URL, fallback: String, artwork: URL) async throws -> Self {

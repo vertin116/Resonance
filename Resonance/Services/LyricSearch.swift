@@ -137,7 +137,7 @@ extension Discovery {
             points += delta < 2 ? 18 : delta < 6 ? 10 : delta <= 12 ? 2 : -18
         }
         let original = normalize(plan.original.title)
-        for group in [["live","现场"],["cover","翻唱"],["dj"],["remix","混音"],["伴奏","instrumental"],
+        for group in [["live","现场"],["cover","翻唱"],["dj"],["remix","混音"],["伴奏","instrumental","纯音乐","純音樂","karaoke"],
                       ["加速","spedup","speedup"],["慢速","减速","slowed"],["acoustic"],["radioedit","剪辑","shortversion","tvsize"],["ost","原声"]] {
             if group.contains(where: { original.contains($0) }) != group.contains(where: { title.contains($0) }) {
                 points -= 24
@@ -145,8 +145,10 @@ extension Discovery {
             }
         }
         points += min(4,doc.lines.filter { !$0.text.isEmpty }.count / 4)
-        if doc.timed { points += 4 }
-        if doc.lines.contains(where: { !$0.words.isEmpty }) { points += 2 }
+        if doc.timed && doc.lines.filter({ $0.start != nil }).count * 5 >= doc.lines.count * 4 { points += 4 }
+        if doc.lines.contains(where: { !$0.words.isEmpty && $0.words.map(\.text).joined() == $0.text }) { points += 2 }
+        let sample = doc.lines.prefix(5).map(\.text).joined()
+        if !sample.isEmpty && ChineseDisplay.preference != .original && ChineseDisplay.preference.text(sample) != sample { points -= 1 }
         if doc.lines.contains(where: { !$0.translation.isEmpty }) { points += 2 }
         return min(100,max(0,points))
     }

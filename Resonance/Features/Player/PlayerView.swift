@@ -180,7 +180,7 @@ struct PlayerView: View {
         .sheet(isPresented: $details) { TrackDetails(track: track) }
         .sheet(item: $editing) { MetadataEditor($0, library: player.library) }
         .sheet(item: $matching) { MatchView(song: $0, kind: .metadata) }
-        .sheet(isPresented: $queue) { QueueView() }
+        .sheet(isPresented: $queue) { QueueView().presentationDetents([.medium,.large]).presentationDragIndicator(.visible) }
     }
 
     private var top: some View {
@@ -288,71 +288,162 @@ struct PlayerView: View {
 private struct QueueView: View {
     @Environment(PlaybackCoordinator.self) private var player
     @Environment(\.dismiss) private var dismiss
+    @State private var selected = Set<UUID>()
+    @State private var selecting = false
+    @State private var clear = false
+    @State private var adding = false
+    @State private var naming = false
+    @State private var name = ""
+    @State private var notice: String?
+    @State private var tracks = [UUID:Track]()
+
     var body: some View {
-        let songs = Dictionary(uniqueKeysWithValues: player.library.tracks.map { ($0.id, $0) })
-        let next = player.queue.upcoming
+        let queue = player.queue
+        let next = queue.upcoming
         NavigationStack {
-            List {
-                if let track = player.current {
-                    Section("正在播放") {
-                        row(track).foregroundStyle(Color.accentColor)
-                    }
-                }
-                Section {
-                    if next.isEmpty { Text("没有待播歌曲").foregroundStyle(.secondary) }
-                    ForEach(next) { entry in
-                        if let track = songs[entry.track] {
-                            Button {
-                                if let i = player.queue.order.firstIndex(of: entry) {
-                                    player.select(i)
-                                    dismiss()
-                                }
-                            } label: { row(track) }.buttonStyle(.plain)
+            ScrollViewReader { proxy in
+                VStack(spacing:0) {
+                    actions(next)
+                    List {
+                        if let track = player.current {
+                            Section("正在播放") {
+                                HStack {
+                                    Image(systemName:"waveform").foregroundStyle(.tint)
+                                    title(track).foregroundStyle(.tint)
+                                }.id("current")
+                            }
                         }
-                    }
-                    .onMove { player.moveUpcoming($0, to: $1) }
-                    .onDelete { player.removeUpcoming($0) }
-                } header: {
-                    HStack {
-                        Text("接下来 · \(next.count)")
-                        Spacer()
-                        if !next.isEmpty {
-                            Button("清空") { player.removeUpcoming(IndexSet(integersIn: next.indices)) }
+                        Section("接下来 · \(next.count)") {
+                            if next.isEmpty { Text("没有待播歌曲").foregroundStyle(.secondary) }
+                            ForEach(next) { entry in
+                                if let song = tracks[entry.track] { row(song,entry) }
+                            }
+                            .onMove { player.reorder(next,from:$0,to:$1) }
                         }
-                    }
-                }
-                if player.queue.index > 0 {
-                    Section("已播放") {
-                        ForEach(player.queue.order.prefix(player.queue.index)) { entry in
-                            if let track = songs[entry.track] {
-                                Button {
-                                    if let i = player.queue.order.firstIndex(of: entry) {
-                                        player.select(i)
-                                        dismiss()
+                        if queue.index > 0 {
+                            Section("已播放") {
+                                ForEach(queue.order.prefix(queue.index)) { entry in
+                                    if let song = tracks[entry.track] {
+                                        Button { jump(entry) } label: { title(song) }.buttonStyle(.plain)
                                     }
-                                } label: { row(track) }.buttonStyle(.plain)
+                                }
                             }
                         }
                     }
+                    .environment(\.editMode,.constant(.active))
+                    .listStyle(.plain)
                 }
-            }.listStyle(.plain).navigationTitle("播放队列")
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { EditButton() }
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement:.topBarLeading) {
+                        Button("定位当前",systemImage:"scope") { proxy.scrollTo("current",anchor:.top) }
+                    }
+                    ToolbarItem(placement:.topBarTrailing) {
                         Button("完成") { dismiss() }.accessibilityIdentifier("close-queue")
                     }
                 }
+            }
+            .navigationTitle("播放队列 · \(queue.order.count) 首").navigationBarTitleDisplayMode(.inline)
+            .onChange(of:player.library.tracks.count,initial:true) { _,_ in
+                tracks = Dictionary(uniqueKeysWithValues:player.library.tracks.map { ($0.id,$0) })
+            }
+            .onChange(of:queue.current?.id) { _,_ in selected.removeAll() }
+            .sheet(isPresented:$adding) { QueuePicker() }
+            .confirmationDialog("清空待播歌曲？当前曲目会继续播放，音乐文件不会删除。",isPresented:$clear,titleVisibility:.visible) {
+                Button("清空待播",role:.destructive) { player.removeEntries(Set(next.map(\.id))); selected.removeAll() }
+            }
+            .alert("保存队列为歌单",isPresented:$naming) {
+                TextField("名称",text:$name)
+                Button("取消",role:.cancel) {}
+                Button("保存") {
+                    do {
+                        let songs = queue.order.compactMap { tracks[$0.track] }
+                        guard songs.count == queue.order.count else { throw MusicError.missing }
+                        try player.library.saveQueue(songs,name:name)
+                        notice = "已保存到歌单"
+                    } catch { notice = error.localizedDescription }
+                }.disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+            }
+            .alert("播放队列",isPresented:Binding(get:{notice != nil},set:{ if !$0 { notice = nil } })) {
+                Button("好") {}
+            } message: { Text(notice ?? "") }
         }
     }
-    private func row(_ track: Track) -> some View {
-        HStack(spacing: ResonanceDesign.gap) {
-            Cover(track: track, size: 46)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(track.title).font(.headline).lineLimit(2)
-                Text(track.performer).font(.subheadline).foregroundStyle(.secondary)
+
+    private func actions(_ next:[MusicQueue.Entry]) -> some View {
+        HStack(spacing:0) {
+            Menu {
+                Picker("播放模式",selection:Binding(get:{player.queue.mode},set:{player.change($0)})) {
+                    ForEach(PlayMode.allCases,id:\.self) { mode in
+                        Label(mode.title,systemImage:mode.icon).tag(mode)
+                    }
+                }
+            } label: {
+                Label(player.queue.mode.title,systemImage:player.queue.mode.icon)
+                    .frame(minHeight:44)
+            }.accessibilityIdentifier("queue-mode")
+            Spacer(minLength:2)
+            if selecting {
+                Button("移除 \(selected.count)") {
+                    player.removeEntries(selected)
+                    selecting = false
+                    selected.removeAll()
+                }.disabled(selected.isEmpty)
+            } else {
+                Button { adding = true } label: { icon("plus","添加歌曲") }
+                Button { name = ""; naming = true } label: { icon("text.badge.plus","保存为歌单") }
+                Button { clear = true } label: { icon("trash","清空待播") }.disabled(next.isEmpty)
             }
-            Spacer()
-            Text(clockText(track.duration)).font(ResonanceDesign.caption).foregroundStyle(.secondary)
-        }.contentShape(Rectangle())
+            Button(selecting ? "取消" : "多选") { selecting.toggle(); selected.removeAll() }.frame(minWidth:44,minHeight:44)
+        }.padding(.horizontal,16).font(.subheadline.weight(.semibold))
+    }
+
+    private func icon(_ symbol:String,_ label:String) -> some View {
+        Image(systemName:symbol).frame(width:44,height:44).accessibilityLabel(label)
+    }
+
+    private func jump(_ entry:MusicQueue.Entry) {
+        if let i = player.queue.order.firstIndex(of:entry) { player.select(i); dismiss() }
+    }
+    private func title(_ track:Track) -> some View {
+        VStack(alignment:.leading,spacing:2) {
+            Text(track.title).font(.body.weight(.medium)).lineLimit(2)
+            Text(track.performer).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }.frame(maxWidth:.infinity,minHeight:44,alignment:.leading).contentShape(Rectangle())
+    }
+    private func row(_ track:Track,_ entry:MusicQueue.Entry) -> some View {
+        HStack(spacing:0) {
+            Button {
+                if selecting {
+                    if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
+                } else { jump(entry) }
+            } label: {
+                if selecting { Image(systemName:selected.contains(entry.id) ? "checkmark.circle.fill" : "circle") }
+                title(track)
+            }.buttonStyle(.plain)
+            if !selecting {
+                Button {
+                    if let offset = player.queue.upcoming.firstIndex(of:entry) { player.moveUpcoming([offset],to:0) }
+                } label: { icon("text.line.first.and.arrowtriangle.forward","下一首播放") }
+                Button { player.removeEntries([entry.id]) } label: { icon("xmark","移出队列") }
+                    .accessibilityIdentifier("queue-remove")
+            }
+        }.buttonStyle(.borderless).listRowInsets(EdgeInsets(top:2,leading:18,bottom:2,trailing:8))
+    }
+}
+
+private struct QueuePicker: View {
+    @Environment(PlaybackCoordinator.self) private var player
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    var body: some View {
+        NavigationStack {
+            List(player.library.tracks.filter { query.isEmpty || $0.title.localizedStandardContains(query) || $0.performer.localizedStandardContains(query) }) { track in
+                Button {
+                    player.enqueue(track,next:false)
+                    dismiss()
+                } label: { Label(track.title + " · " + track.performer,systemImage:"plus.circle") }
+            }.searchable(text:$query).navigationTitle("添加到队尾")
+                .toolbar { Button("取消") { dismiss() } }
+        }
     }
 }

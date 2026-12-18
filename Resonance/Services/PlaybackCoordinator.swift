@@ -21,7 +21,8 @@ import Observation
     let sleep = SleepTimer()
     private var preparation: Task<Void,Never>?
     private var requestedPlay = false
-    private(set) var queue = MusicQueue()
+    @ObservationIgnored private var queueChanged = true
+    private(set) var queue = MusicQueue() { didSet { queueChanged = true } }
     private(set) var current: Track?
     var message: String?
     var expanded = false
@@ -121,6 +122,16 @@ import Observation
         save()
     }
 
+    func removeEntries(_ ids:Set<UUID>) {
+        let offsets = IndexSet(queue.upcoming.enumerated().compactMap { ids.contains($0.element.id) ? $0.offset : nil })
+        if !offsets.isEmpty { removeUpcoming(offsets) }
+    }
+
+    func reorder(_ snapshot:[MusicQueue.Entry],from:IndexSet,to:Int) {
+        guard snapshot == queue.upcoming else { return }
+        moveUpcoming(from,to:to)
+    }
+
     func playList(_ songs: [Track], shuffled: Bool) {
         guard !songs.isEmpty else { return }
         let start = shuffled ? Int.random(in: songs.indices) : 0
@@ -184,7 +195,10 @@ import Observation
 
     func save() {
         publish()
-        do { try library.checkpoint(queue, seconds: engine.seconds) }
+        do {
+            try library.checkpoint(queue,seconds:engine.seconds,includeOrder:queueChanged)
+            queueChanged = false
+        }
         catch { message = error.localizedDescription }
     }
 

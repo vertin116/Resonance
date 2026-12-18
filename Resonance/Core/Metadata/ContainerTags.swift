@@ -27,6 +27,7 @@ struct TagCursor {
 
 struct ContainerTags {
     var values: [String: [String]] = [:]
+    var plainWave = false
     var picture: Data?
     var codec: String?
     var channels: Int?

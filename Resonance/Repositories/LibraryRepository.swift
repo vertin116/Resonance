@@ -200,8 +200,8 @@ import Observation
         return (queue, old == queue.current ? snapshot.seconds : 0)
     }
 
-    func checkpoint(_ queue: MusicQueue, seconds: Double) throws {
-        snapshot.queue = try JSONEncoder().encode(queue)
+    func checkpoint(_ queue: MusicQueue, seconds: Double, includeOrder:Bool = true) throws {
+        if includeOrder { snapshot.queue = try JSONEncoder().encode(queue) }
         snapshot.seconds = seconds
         try save()
     }
@@ -231,6 +231,16 @@ import Observation
         try save()
         playlists.append(list)
         return list
+    }
+
+    func saveQueue(_ songs:[Track],name:String) throws {
+        let list = Playlist(name)
+        context.insert(list)
+        for (i,song) in songs.enumerated() {
+            context.insert(LibraryV1.PlaylistEntry(song,in:list,at:i))
+        }
+        try save()
+        playlists.append(list)
     }
 
     func rename(_ list: Playlist, _ name: String) throws {

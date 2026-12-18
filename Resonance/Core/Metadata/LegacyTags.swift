@@ -8,7 +8,10 @@ extension ContainerTags {
 
     mutating func wave(_ file: FileHandle) throws {
         let end = try file.seekToEnd()
-        try file.seek(toOffset: 12)
+        guard end >= 12 else { throw MusicError.invalid }
+        try file.seek(toOffset:8)
+        guard try file.exact(4) == Data("WAVE".utf8) else { throw MusicError.invalid }
+        var audio = false, format = false, plain = true
         let names = ["INAM":"TITLE","IART":"ARTIST","IPRD":"ALBUM","ICRD":"DATE",
                      "IGNR":"GENRE","ITRK":"TRACKNUMBER"]
         for _ in 0..<1024 {
@@ -17,7 +20,12 @@ extension ContainerTags {
             var size = TagCursor(try file.exact(4))
             let length = try size.int(4, little: true)
             let next = try file.offset() + UInt64(length + length % 2)
-            guard next <= end else { break }
+            guard next <= end else { plain = false; break }
+            if key == "fmt ",length >= 16 {
+                var fmt = TagCursor(try file.exact(2))
+                format = try fmt.int(2,little:true) == 1
+            } else if key == "data" { audio = length > 0 }
+            else if !["JUNK","PAD ","FLLR","LIST","fact"].contains(key) { plain = false }
             if key == "LIST", length >= 4, length <= Self.limit,
                try file.exact(4) == Data("INFO".utf8) {
                 var info = TagCursor(try file.exact(length - 4))
@@ -30,10 +38,11 @@ extension ContainerTags {
                     if let field = names[name], let value = Self.legacy(data) { set(field, value) }
                     if n % 2 != 0 && info.left > 0 { _ = try info.take(1) }
                 }
-                break
-            }
+            } else if key == "LIST" { plain = false }
             try file.seek(toOffset: next)
         }
+        let cursor = try file.offset()
+        plainWave = plain && format && audio && cursor == end
     }
 
     private static func syncSize(_ data: Data) throws -> Int {

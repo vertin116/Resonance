@@ -116,6 +116,13 @@ final class ResonanceUITests: XCTestCase {
         let close = app.buttons["close-queue"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 8))
         capture("Queue")
+        let mode = app.descendants(matching:.any)["queue-mode"].firstMatch
+        XCTAssertTrue(mode.waitForExistence(timeout:10))
+        mode.tap()
+        let loop = app.descendants(matching:.any)["列表循环"].firstMatch
+        XCTAssertTrue(loop.waitForExistence(timeout:12))
+        capture("QueueModes")
+        loop.tap()
         close.tap()
         app.buttons["collapse"].firstMatch.tap()
         let lists = app.descendants(matching: .any)["playlists"].firstMatch
@@ -501,6 +508,48 @@ final class ResonanceUITests: XCTestCase {
         capture("PureBlack")
         press("theme-light")
         back()
+        app.terminate()
+    }
+
+    @MainActor func testTabRootsAndLastControl() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["TEST_FOLDER"] = UUID().uuidString
+        app.launchArguments = ["--test-library","-AppleLanguages","(zh-Hans)"]
+        app.launch()
+        func tab(_ n:Int) { app.tabBars.buttons.element(boundBy:n).tap() }
+        func hit(_ id:String) {
+            let row = app.descendants(matching:.any)[id].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout:35),id)
+            row.tap()
+        }
+        hit("song-Studio")
+        let mini = app.buttons["expand-player"].firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout:15))
+        tab(3)
+        hit("sound-center")
+        tab(0)
+        XCTAssertTrue(app.buttons["open-library"].waitForExistence(timeout:12))
+        tab(3)
+        hit("sound-center")
+        tab(3)
+        XCTAssertTrue(app.descendants(matching:.any)["theme-settings"].firstMatch.waitForExistence(timeout:12))
+        app.swipeUp()
+        let last = app.descendants(matching:.any)["licenses"].firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout:12))
+        XCTAssertLessThanOrEqual(last.frame.maxY,mini.frame.minY+1)
+        capture("SettingsBottom")
+        last.tap()
+        XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout:12))
+        tab(1)
+        hit("playlists")
+        tab(2)
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout:12))
+        tab(1)
+        hit("playlists")
+        hit("expand-player")
+        hit("collapse")
+        XCTAssertTrue(app.descendants(matching:.any)["playlist-落日与远行"].firstMatch.waitForExistence(timeout:15))
         app.terminate()
     }
 

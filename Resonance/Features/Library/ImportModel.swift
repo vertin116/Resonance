@@ -53,7 +53,7 @@ import SwiftUI
     }
     func start(_ urls: [URL], into library: LibraryRepository) {
         guard !running, task == nil, !urls.isEmpty else { return }
-        if canResume { report = "请先在批量导入中恢复或取消未完成的任务。"; return }
+        if canResume || journal.inbox != nil { report = "请先在批量导入中恢复或取消未完成的任务。"; return }
         let choice: DuplicatePolicy = policy == .replace && !replaceConfirmed ? .skip : policy
         replaceConfirmed = false
         task = Task {
@@ -72,7 +72,7 @@ import SwiftUI
         if let id = journal.inbox { try? FileManager.default.removeItem(at:inbox(files,id)); journal.inbox = nil }
     }
     func receive(_ urls:[URL],into library:LibraryRepository) async -> ImportSummary {
-        guard !running,task == nil,!canResume,let first = urls.first else { return ImportSummary(errors:[TransferError.busy.localizedDescription]) }
+        guard !running,task == nil,!canResume,journal.inbox == nil,let first = urls.first else { return ImportSummary(errors:[TransferError.busy.localizedDescription]) }
         let id = UUID()
         let target = inbox(library.files,id)
         do {
@@ -247,7 +247,7 @@ import SwiftUI
             }
             try check()
             journal.phase = summary.errors.isEmpty ? .done : (journal.completed.isEmpty ? .failed : .partial)
-            if !imported.isEmpty {
+            if !imported.isEmpty && UserDefaults.standard.bool(forKey:"autoSuggest") {
                 let ids = Set(imported.map { $0.1.id })
                 Task { library.batch.enqueue(library.tracks.filter { ids.contains($0.id) },in:library,playback:false) }
             }
@@ -281,8 +281,10 @@ struct ImportDesk: View {
                 Text("仅按 SHA-256 判断重复。同名不同内容分别保留。ZIP 内同目录同名歌词和图片自动关联，cover 或 folder 为专辑补缺。更新相同副本保留原有编辑。")
             }.disabled(model.running || model.canResume)
             Section("最近一次导入") {
+                if model.running || model.journal.total > 0 || model.canResume {
                 Text(model.journal.phase.rawValue).font(.headline)
                 Text("总计 \(model.journal.total) · 已处理 \(model.journal.processed) · 等待 \(max(0,model.journal.total-model.journal.processed))")
+                }
                 if model.running {
                     Text(model.label)
                     if model.journal.total > 0 { ProgressView(value:model.fraction) }
@@ -314,6 +316,9 @@ struct ImportDesk: View {
                 }
                 #endif
                 if model.hasFailures && !model.canResume {
+                    if model.journal.inbox != nil {
+                        Button("丢弃失败的传歌暂存文件",role:.destructive) { model.cancel(player.library) }
+                    }
                     Button("重试失败文件") { model.resume(player.library) }
                 }
                 NavigationLink("查看已有歌曲与重复项") { SpaceView() }

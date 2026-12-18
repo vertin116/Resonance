@@ -8,28 +8,43 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("defaultStage") private var layout = StageLayout.last
     @State private var selection: AppTab = .home
+    @State private var roots = [AppTab:Int]()
+
+    private func select(_ tab:AppTab) {
+        // The app still has destination-based links, which are not in NavigationPath.
+        roots[tab,default:0] += 1
+        selection = tab
+    }
+
+    private func page<Content: View>(_ tab:AppTab,@ViewBuilder content:() -> Content) -> some View {
+        VStack(spacing:0) {
+            NavigationStack { content() }.id(roots[tab,default:0])
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+            if player.current != nil {
+                mini(tab)
+                    .background(Color(uiColor:.systemBackground).ignoresSafeArea(.container,edges:.bottom))
+            }
+        }
+        .toolbarBackground(.visible,for:.tabBar)
+    }
     @Environment(PlaybackCoordinator.self) private var player
     @State private var imports = ImportModel()
 
     var body: some View {
         @Bindable var model = imports
         @Bindable var playback = player
-        TabView(selection: $selection) {
+        TabView(selection: Binding(get:{ selection },set:{ select($0) })) {
             Tab("首页", systemImage: "house", value: AppTab.home) {
-                NavigationStack { HomeView { selection = .library } }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { mini(.home) }
+                page(.home) { HomeView { select(.library) } }
             }
             Tab("音乐库", systemImage: "music.note.list", value: AppTab.library) {
-                NavigationStack { LibraryView() }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { mini(.library) }
+                page(.library) { LibraryView() }
             }
             Tab("搜索", systemImage: "magnifyingglass", value: AppTab.search) {
-                NavigationStack { LibraryView(searchOnly: true) }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { mini(.search) }
+                page(.search) { LibraryView(searchOnly: true) }
             }
             Tab("设置", systemImage: "gearshape", value: AppTab.settings) {
-                NavigationStack { SettingsView() }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { mini(.settings) }
+                page(.settings) { SettingsView() }
             }
         }
         .onChange(of: player.expanded) { _, open in

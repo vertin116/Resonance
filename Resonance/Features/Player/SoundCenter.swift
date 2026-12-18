@@ -181,8 +181,12 @@ private struct BandPanel: View {
 private struct PresetsPage: View {
     @Bindable var engine: AudioPlaybackEngine
     @AppStorage("audio.presets") private var bytes = Data()
-    @State private var name = ""
-    @State private var rename: UUID?
+    @SceneStorage("presetDraftName") private var name = ""
+    @SceneStorage("presetDraftID") private var draftID = ""
+    private var rename: UUID? {
+        get { UUID(uuidString:draftID) }
+        nonmutating set { draftID = newValue?.uuidString ?? "" }
+    }
     @State private var importing = false
     @State private var exporting = false
     @State private var message = ""
