@@ -177,7 +177,7 @@ final class LocalTransfer: @unchecked Sendable {
         for reply in replies.values { reply.cancel() }
         replies.removeAll()
         if let root, importing == nil { try? FileManager.default.removeItem(at:root) }
-        importing?.cancel()
+        // A submitted batch belongs to the local importer after the listener closes.
         root = nil
         state = TransferStatus()
         state.note = message

@@ -51,6 +51,7 @@ final class ScaleTests: XCTestCase {
             let stats = await StorageStats.scan(db.files)
             let dbSize = stats.sizes[.database] ?? 0
             let audio = stats.sizes[.audio] ?? 0
+            print("SCALE_SAVE seconds=\(db.commitSeconds)")
             print("SCALE_WAV n=\(count) seconds=\(elapsed) rate=\(Double(count)/elapsed) before=\(before) peakSample=\(peak) after1s=\(after) db=\(dbSize) audio=\(audio) temp=\(stats.sizes[.temporary] ?? 0)")
         }
         for count in [5000,10000] {

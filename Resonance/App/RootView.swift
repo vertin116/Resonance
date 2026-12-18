@@ -36,8 +36,14 @@ struct RootView: View {
             if open { layout.apply() }
         }
         .environment(imports)
+        .task { imports.restore(player.library) }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            imports.memoryWarning()
+            player.library.artwork.purge()
+            Task { await PublicCatalog.shared.clear() }
+        }
         .fileImporter(isPresented: $model.picking, allowedContentTypes: [.audio,.plainText,.xml,.folder,.zip,.image] +
-            ["flac", "alac", "aac", "m4a", "aiff", "ogg", "oga", "opus","lrc","elrc","ttml"].compactMap { UTType(filenameExtension: $0) },
+            (["flac", "alac", "aac", "m4a", "aiff", "ogg", "oga", "opus","lrc","elrc","ttml"] + Array(PackageFiles.proprietary)).compactMap { UTType(filenameExtension: $0) },
             allowsMultipleSelection: true) { result in
                 do { imports.start(try result.get(), into: player.library) }
                 catch { imports.replaceConfirmed = false; imports.policy = .skip; imports.report = error.localizedDescription }

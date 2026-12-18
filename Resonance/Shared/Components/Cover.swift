@@ -17,7 +17,11 @@ struct ArtworkKey: Hashable, Sendable {
     private let cache = NSCache<NSString, UIImage>()
     private var inFlight: [String: Task<CGImage?, Never>] = [:]
 
-    init() { cache.totalCostLimit = 40 * 1024 * 1024 }
+    init() {
+        cache.totalCostLimit = 40 * 1024 * 1024
+        cache.countLimit = 240
+    }
+    func purge() { cache.removeAllObjects() }
 
     func fallback(_ key: ArtworkKey, size: Int = 640) -> UIImage {
         let code = "generated-\(key.hue)-\(size)" as NSString
@@ -100,7 +104,7 @@ struct Cover: View {
             guard !Task.isCancelled else { return }
             image = result
             loaded = key
-        }
+        }.onDisappear { image = nil; loaded = nil }
     }
 }
 

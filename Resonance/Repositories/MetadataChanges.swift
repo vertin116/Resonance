@@ -41,6 +41,7 @@ extension LibraryRepository {
         let name = fields.artist.isEmpty ? "未知歌手" : fields.artist
         let album = fields.album.isEmpty ? "未知专辑" : fields.album
         if song.performer != name || song.record != album {
+            invalidateLookup()
             let oldArtist = song.artist
             let oldAlbum = song.album
             let artist = tracks.first { $0.performer == name }?.artist ?? Artist(name)

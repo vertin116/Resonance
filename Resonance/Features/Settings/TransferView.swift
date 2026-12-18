@@ -117,10 +117,7 @@ struct TransferView: View {
             status = result
             if result.code.isEmpty { service = nil }
         } submit: { urls in
-            let result = await imports.run(urls,into:player.library)
-            // Browser-owned inputs expire when the session directory is cleared.
-            imports.retry.removeAll { urls.contains($0) }
-            return result
+            await imports.receive(urls,into:player.library)
         }
         service = server
         #if DEBUG

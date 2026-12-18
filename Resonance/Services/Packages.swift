@@ -15,7 +15,8 @@ enum TransferError: String, LocalizedError {
 }
 
 enum PackageFiles {
-    static let audio: Set<String> = ["mp3","flac","wav","aac","m4a","alac","aiff","aif","ogg","oga","opus","caf","mp4","wave"]
+    static let proprietary: Set<String> = ["mgg","mflac","qmc0","qmc3","qmcflac","qmcogg","qmc959","mgg1"]
+    static let audio: Set<String> = proprietary.union(["mp3","flac","wav","aac","m4a","alac","aiff","aif","ogg","oga","opus","caf","mp4","wave"])
     static let art: Set<String> = ["jpg","jpeg","png","heic"]
     static let media = audio.union(art).union(["lrc","ttml","txt","elrc"])
     static let limit = 2_147_483_648
@@ -151,9 +152,9 @@ enum PackageFiles {
     }
 }
 
-enum DuplicatePolicy: String, CaseIterable, Sendable { case skip = "跳过", keep = "保留两份", replace = "更新相同副本" }
+enum DuplicatePolicy: String, Codable, CaseIterable, Sendable { case skip = "跳过", keep = "保留两份", replace = "更新相同副本" }
 
-struct ImportSummary: Sendable {
+struct ImportSummary: Sendable, Codable {
     var songs = 0, covers = 0, lyrics = 0, duplicates = 0
     var errors = [String]()
     var text: String {

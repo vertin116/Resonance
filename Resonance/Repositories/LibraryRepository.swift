@@ -95,54 +95,76 @@ import Observation
     @discardableResult
     func add(_ source: URL, policy: DuplicatePolicy = .skip, progress: @Sendable (Double) async -> Void = { _ in }) async throws -> Track {
         let file = try await files.prepare(source, progress: progress)
-        do {
-            try Task.checkCancellation()
-            let existing = tracks.first { $0.contentDigest == file.digest }
-            if let existing {
-                switch policy {
-                case .skip: throw MusicError.duplicate
-                case .keep: break
-                case .replace:
+        if Task.isCancelled { try? files.remove(file.id); throw CancellationError() }
+        return try commitFiles([(source,file)],policy:policy)[0].get()
+    }
+
+    @ObservationIgnored private var lookup: ImportIndex?
+    func invalidateLookup() { lookup = nil }
+    #if DEBUG
+    var failNextImport = false
+    var commitSeconds = 0.0
+    #endif
+
+    // One uninterrupted MainActor turn. Only publish rows after SwiftData commits.
+    func commitFiles(_ batch: [(URL,ImportedFile)], policy: DuplicatePolicy) -> [Result<Track,Error>] {
+        let index = lookup ?? ImportIndex(tracks)
+        lookup = index
+        var inserted = [(Track,TagProfile)]()
+        var results = [Result<Track,Error>]()
+        for (source,file) in batch {
+            let existing = index.digest[file.digest]
+            if let existing, policy != .keep {
+                defer { try? files.remove(file.id) }
+                if policy == .skip { results.append(.failure(MusicError.duplicate)); continue }
+                do {
                     let target = original(existing)
                     if FileManager.default.fileExists(atPath:target.path) {
                         _ = try FileManager.default.replaceItemAt(target,withItemAt:file.audio)
                     } else { try FileManager.default.moveItem(at:file.audio,to:target) }
-                    try? files.remove(file.id)
-                    return existing
-                }
+                    results.append(.success(existing))
+                } catch { results.append(.failure(error)) }
+                continue
             }
-            let artist: Artist
-            if let existing = tracks.first(where: { $0.performer == file.tags.artist })?.artist {
-                artist = existing
-            } else {
-                artist = Artist(file.tags.artist)
-                context.insert(artist)
-            }
-            let album: Album
-            if let existing = artist.tracks.first(where: { $0.record == file.tags.album })?.album {
-                album = existing
-            } else {
-                album = Album(file.tags.album, artist: artist)
-                context.insert(album)
-            }
-            let track = Track(file, artist: artist, album: album)
+            let artist = index.artists[file.tags.artist] ?? Artist(file.tags.artist)
+            if artist.modelContext == nil { context.insert(artist) }
+            let key = [file.tags.artist,file.tags.album]
+            let album = index.albums[key] ?? Album(file.tags.album,artist:artist)
+            if album.modelContext == nil { context.insert(album) }
+            let track = Track(file,artist:artist,album:album)
             if existing != nil { track.digest += ":" + track.id.uuidString }
             context.insert(track)
-            let profile = TagProfile(track, stem: source.deletingPathExtension().lastPathComponent)
+            let profile = TagProfile(track,stem:source.deletingPathExtension().lastPathComponent)
             profile.update(file.tags)
             context.insert(profile)
+            index.add(track)
+            inserted.append((track,profile))
+            results.append(.success(track))
+        }
+        guard !inserted.isEmpty else { return results }
+        do {
+            #if DEBUG
+            if failNextImport { failNextImport = false; throw TransferError.space }
+            let start = Date()
+            #endif
             try context.save()
-            profiles[track.id] = profile
-            tracks.insert(track, at: 0)
-            return track
+            #if DEBUG
+            commitSeconds += Date().timeIntervalSince(start)
+            #endif
+            for (track,profile) in inserted { profiles[track.id] = profile }
+            tracks.insert(contentsOf:inserted.reversed().map(\.0),at:0)
+            return results
         } catch {
+            let ids = inserted.map { $0.0.id }
+            lookup = nil
             context.rollback()
-            try files.remove(file.id)
-            throw error
+            for id in ids { try? files.remove(id) }
+            return batch.map { _ in .failure(error) }
         }
     }
 
     func delete(_ track: Track) throws {
+        invalidateLookup()
         let id = track.id
         let remaining = tracks.filter { $0.id != id }
         let history = recent.filter { $0.id != id }
@@ -258,4 +280,16 @@ extension LibraryV1.Playlist {
 
 extension LibraryV1.Track {
     var contentDigest: String { String(digest.prefix(64)) }
+}
+
+@MainActor private final class ImportIndex {
+    var digest = [String:Track]()
+    var artists = [String:Artist]()
+    var albums = [[String]:Album]()
+    init(_ songs: [Track]) { for song in songs.reversed() { add(song) } }
+    func add(_ song: Track) {
+        digest[song.contentDigest] = song
+        artists[song.performer] = song.artist
+        albums[[song.performer,song.record]] = song.album
+    }
 }

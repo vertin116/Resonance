@@ -2,6 +2,9 @@ import Foundation
 import CryptoKit
 
 enum MusicError: String, LocalizedError {
+    case locked = "无法识别公开音频容器，文件可能受保护。请选择有权使用的未加密音频。"
+    case encoding = "系统不支持此音频编码，请使用兼容的未加密格式"
+    case broken = "音频文件不完整或已损坏"
     case duplicate = "已在音乐库中"
     case protectedFile = "文件受 DRM 保护，无法播放"
     case invalid = "文件损坏或系统不支持此编码"
@@ -46,13 +49,27 @@ struct MusicFiles: Sendable {
         }
     }
 
-    func prepare(_ source: URL, progress: @Sendable (Double) async -> Void) async throws -> ImportedFile {
-        try Task.checkCancellation()
-        let id = UUID()
-        let dir = folder(id)
+    private func detectedExtension(_ source: URL) throws -> String {
         let ext = source.pathExtension.lowercased()
+        guard PackageFiles.proprietary.contains(ext) else { return ext }
+        let handle = try FileHandle(forReadingFrom:source)
+        defer { try? handle.close() }
+        let bytes = try handle.read(upToCount:16) ?? Data()
+        if bytes.starts(with:"OggS".utf8) { return "ogg" }
+        if bytes.starts(with:"fLaC".utf8) { return "flac" }
+        if bytes.starts(with:"RIFF".utf8) && bytes.dropFirst(8).starts(with:"WAVE".utf8) { return "wav" }
+        if bytes.starts(with:"ID3".utf8) { return "mp3" }
+        if bytes.dropFirst(4).starts(with:"ftyp".utf8) { return "m4a" }
+        throw MusicError.locked
+    }
+
+    func prepare(_ source: URL, id: UUID = UUID(), progress: @Sendable (Double) async -> Void) async throws -> ImportedFile {
+        try Task.checkCancellation()
+        let dir = folder(id)
+        let ext = try detectedExtension(source)
         guard ext.count <= 12, ext.allSatisfy({ $0.isLetter || $0.isNumber })
         else { throw MusicError.invalid }
+        guard !manager.fileExists(atPath:dir.path) else { throw MusicError.unsafe }
         let audio = dir.appendingPathComponent(ext.isEmpty ? "audio" : "audio." + ext)
         try manager.createDirectory(at: dir, withIntermediateDirectories: false)
         do {
@@ -94,7 +111,7 @@ struct MusicFiles: Sendable {
                 }
             }
         }
-        guard count > 0 else { throw MusicError.invalid }
+        guard count > 0, total == nil || Int64(total ?? 0) == count else { throw MusicError.broken }
         try output.synchronize()
         return (hash.finalize().map { String(format: "%02x", $0) }.joined(), count)
     }

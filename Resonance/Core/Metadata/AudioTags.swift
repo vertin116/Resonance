@@ -61,11 +61,11 @@ struct AudioTags: Sendable {
     private static func native(_ url: URL, fallback: String, artwork: URL) async throws -> Self {
         let asset = Self.asset(url)
         if (try? await asset.load(.hasProtectedContent)) == true { throw MusicError.protectedFile }
-        guard (try? await asset.load(.isPlayable)) == true,
-              let duration = try? await asset.load(.duration).seconds,
+        guard (try? await asset.load(.isPlayable)) == true else { throw MusicError.encoding }
+        guard let duration = try? await asset.load(.duration).seconds,
               duration.isFinite, duration > 0,
               let track = try? await asset.loadTracks(withMediaType: .audio).first
-        else { throw MusicError.invalid }
+        else { throw MusicError.broken }
         try probe(asset, track)
         var tags = Self(title: fallback, duration: duration)
         if let format = try? await track.load(.formatDescriptions).first,

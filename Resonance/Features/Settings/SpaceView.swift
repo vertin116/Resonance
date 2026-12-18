@@ -2,6 +2,7 @@ import SwiftUI
 
 enum StorageCategory: String, CaseIterable, Sendable {
     case audio = "音频副本", pcm = "Ogg 解码缓存", art = "封面", lyrics = "歌词文件", translations = "译文文件"
+    case backups = "临时备份归档", inbox = "待导入传歌文件", other = "任务与其他资源"
     case database = "数据库与索引", temporary = "导入临时文件", network = "网络缓存（内存）"
 }
 
@@ -13,25 +14,30 @@ struct StorageStats: Sendable {
         var result = StorageStats()
         let fm = FileManager.default
         let parent = files.root.deletingLastPathComponent()
-        for base in [files.root,PackageFiles.staging] {
+        let inbox = parent.appendingPathComponent("ImportInbox")
+        for base in [files.root,PackageFiles.staging,inbox] {
             guard let paths = fm.enumerator(at:base,includingPropertiesForKeys:[.fileSizeKey,.isRegularFileKey]) else { continue }
             while let url = paths.nextObject() as? URL {
                 if Task.isCancelled { return result }
                 guard let info = try? url.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey]), info.isRegularFile == true else { continue }
                 let category: StorageCategory
-                if base == PackageFiles.staging { category = .temporary }
+                if base == inbox { category = .inbox }
+                else if base == PackageFiles.staging {
+                    category = ["Resonance-Full.zip","Resonance-Light.zip"].contains(url.lastPathComponent) ? .backups : .temporary
+                }
                 else if url.lastPathComponent == "playback.caf" { category = .pcm }
                 else if url.lastPathComponent == "lyrics.json" { category = .lyrics }
                 else if url.pathExtension == "json" { category = .translations }
                 else if url.pathExtension == "jpg" { category = .art }
                 else if url.lastPathComponent == "audio" || url.lastPathComponent.hasPrefix("audio.") { category = .audio }
-                else { continue }
+                else { category = .other }
                 result.sizes[category,default:0] += Int64(info.fileSize ?? 0)
             }
         }
         for path in (try? fm.contentsOfDirectory(at:parent,includingPropertiesForKeys:nil)) ?? [] {
             let bytes = Int64((try? path.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)
             if path.lastPathComponent.hasPrefix("Music.store") { result.sizes[.database,default:0] += bytes }
+            if path.lastPathComponent == "ImportTask.json" { result.sizes[.other,default:0] += bytes }
             if path.pathExtension == "jpg" { result.sizes[.art,default:0] += bytes }
         }
         result.sizes[.network] = Int64(await PublicCatalog.shared.storedBytes())
@@ -79,6 +85,7 @@ struct StorageStats: Sendable {
 
 struct SpaceView: View {
     @Environment(PlaybackCoordinator.self) private var player
+    @Environment(ImportModel.self) private var imports
     @State private var stats = StorageStats()
     @AppStorage("pcmLimit") private var limit = 0
     @State private var confirm = false
@@ -99,8 +106,10 @@ struct SpaceView: View {
                 }
                 Button("清理解码缓存") { confirm = true }
                 Button("清理网络缓存") { Task { await PublicCatalog.shared.clear(); await refresh() } }
+                Button("释放封面内存缓存") { player.library.artwork.purge() }
                 Button("清理超过一天的导入临时文件") { Task { await StorageStats.cleanAbandoned(); await refresh() } }
-            } footer: { Text("按最近播放顺序保留解码缓存，当前曲目受保护。重播时可重新生成。数据库含内嵌歌词，内存缓存不计入磁盘总量。") }
+                    .disabled(imports.running)
+            } footer: { Text("按最近播放顺序保留解码缓存，当前曲目受保护。重播时可重新生成。仅统计活动库与应用内临时归档，不含导出到外部的备份。数据库含内嵌歌词，内存缓存不计入磁盘总量。") }
             Section("内容重复") {
                 let copies = tracks.filter { (groups[$0.contentDigest]?.count ?? 0) > 1 }
                 if copies.isEmpty { Text("未发现相同音频") }

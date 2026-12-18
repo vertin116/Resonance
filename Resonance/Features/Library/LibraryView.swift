@@ -76,11 +76,11 @@ struct LibraryView: View {
                     ForEach(["全部", "歌曲", "歌手", "专辑", "歌单"], id: \.self) { Text($0) }
                 }.pickerStyle(.segmented).listRowSeparator(.hidden)
             }
-            if imports.task != nil {
+            if imports.running {
                 VStack(alignment: .leading) {
                     Text(imports.label).lineLimit(1).font(.caption)
                     ProgressView(value: imports.fraction)
-                    Button("取消导入", role: .cancel) { imports.task?.cancel() }
+                    Button("取消导入", role: .cancel) { imports.cancel(player.library) }
                 }
             }
             if remember && searchOnly && filter.isEmpty && !history.isEmpty {
