@@ -61,6 +61,8 @@ final class ResonanceUITests: XCTestCase {
         app.tabBars.buttons.element(boundBy: 3).tap()
         app.descendants(matching: .any)["batch"].firstMatch.tap()
         tap("batch-scan")
+        XCTAssertTrue(app.staticTexts["resource-count"].firstMatch.waitForExistence(timeout:15))
+        XCTAssertTrue(app.buttons["resource-run"].firstMatch.exists)
         capture("Batch")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.descendants(matching: .any)["lyric-settings"].firstMatch.tap()

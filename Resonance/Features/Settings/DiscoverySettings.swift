@@ -1,14 +1,16 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor @Observable final class BatchSearch {
-    struct Job: Identifiable {
-        let id = UUID()
-        let song: UUID
-        let kind: MatchKind
-        let query: SongFields
-        let duration: Double
-        var hits = [MetadataCandidate]()
-        var status = "等待搜索"
+    typealias Job = ResourceJournal.Entry
+    var receipts = [ResourceJournal.Receipt]()
+    var inventory: ResourceInventory?
+    var refresh = UUID()
+    var resumable:Bool { jobs.contains(where: \.queued) }
+    func resume(_ library:LibraryRepository) {
+        guard task == nil else { return }
+        pending = jobs.indices.filter { jobs[$0].queued }
+        start(library,defaults:.standard)
     }
     var jobs = [Job]()
     var task: Task<Void,Never>?
@@ -27,7 +29,7 @@ import SwiftUI
         guard let best = hits.first, let raw = best.lyrics, best.score >= 89,
               let length = best.duration, duration > 0, abs(length-duration) <= 2,
               !query.artist.isEmpty, !query.title.isEmpty,
-              Discovery.normalize(best.fields.artist) == Discovery.normalize(query.artist),
+              ResourceMatch.same(query,best.fields),
               Discovery.normalize(best.fields.title) == Discovery.normalize(query.title),
               query.album.isEmpty || Discovery.normalize(query.album) == Discovery.normalize(best.fields.album),
               hits.dropFirst().allSatisfy({ best.score - $0.score >= 6 }),
@@ -42,7 +44,8 @@ import SwiftUI
 
     func scan(_ songs: [Track], in library: LibraryRepository) {
         guard task == nil else { return }
-        jobs = []
+        jobs = jobs.filter { $0.review || $0.queued }
+        let retained = Set(jobs.filter { !$0.local }.map { $0.song.uuidString + $0.kind.rawValue })
         failed.removeAll()
         selection.removeAll()
         count = 0
@@ -55,8 +58,8 @@ import SwiftUI
             let blank = library.artKey(song).url == nil
             if incomplete { missing += 1 }
             if blank { noArt += 1 }
-            if incomplete || blank { jobs.append(Job(song: song.id, kind: .metadata, query: query, duration: song.duration)) }
-            if let book = try? library.lyrics.book(song), book.active == nil {
+            if (incomplete || blank) && !retained.contains(song.id.uuidString + MatchKind.metadata.rawValue) { jobs.append(Job(song: song.id, kind: .metadata, query: query, duration: song.duration)) }
+            if let book = try? library.lyrics.book(song), book.active == nil, !retained.contains(song.id.uuidString + MatchKind.lyrics.rawValue) {
                 noLyrics += 1
                 jobs.append(Job(song: song.id, kind: .lyrics, query: query, duration: song.duration))
             }
@@ -70,14 +73,22 @@ import SwiftUI
         guard defaults.bool(forKey: playback ? "autoPlayLyrics" : "autoSuggest") else { return }
         let scan = BatchSearch()
         scan.scan(songs, in: library)
-        for job in scan.jobs where defaults.bool(forKey: job.kind.key) {
+        let missingArt = Set(songs.filter { library.artKey($0).url == nil }.map { $0.id })
+        for var job in scan.jobs where defaults.bool(forKey: job.kind.key) {
+            job.automatic = true
+            job.queued = true
+            if job.kind == .metadata {
+                guard !defaults.bool(forKey:"skipAutoCover"),missingArt.contains(job.song),
+                      Date().timeIntervalSince1970 - defaults.double(forKey:"coverAttempt-" + job.song.uuidString) > 86400 else { continue }
+                job.coverOnly = true
+            } else if !playback && defaults.bool(forKey:"skipAutoLyrics") { continue }
             if playback && job.kind != .lyrics { continue }
             if job.kind == .lyrics {
                 let key = "lyricAttempt-" + job.song.uuidString
                 guard Date().timeIntervalSince1970 - defaults.double(forKey:key) > 86400 else { continue }
             }
-            if let index = jobs.firstIndex(where: { $0.song == job.song && $0.kind == job.kind }) {
-                guard !pending.contains(index), jobs[index].status != "搜索中", jobs[index].hits.isEmpty else { continue }
+            if let index = jobs.firstIndex(where: { !$0.local && $0.song == job.song && $0.kind == job.kind }) {
+                guard !jobs[index].queued, !jobs[index].review, !pending.contains(index), jobs[index].status != "搜索中", jobs[index].hits.isEmpty else { continue }
                 jobs[index] = job
                 pending.append(index)
             } else {
@@ -91,13 +102,48 @@ import SwiftUI
         else { total = pending.count }
     }
 
-    func run(_ library: LibraryRepository, lyricsOnly: Bool = false) {
+    func run(_ library: LibraryRepository, lyricsOnly: Bool = false, coversOnly: Bool = false) {
         guard task == nil else { return }
-        pending = jobs.indices.filter { (!lyricsOnly || jobs[$0].kind == .lyrics) && (selection.isEmpty || selection.contains(jobs[$0].song)) }
+        let missing = Set(library.tracks.filter { library.artKey($0).url == nil }.map { $0.id })
+        pending = jobs.indices.filter { i in
+            let job = jobs[i]
+            return !job.local && !job.review && (!lyricsOnly || job.kind == .lyrics)
+                && (!coversOnly || (job.kind == .metadata && missing.contains(job.song)))
+                && (selection.isEmpty || selection.contains(job.song))
+        }
+        for i in pending { jobs[i].coverOnly = coversOnly; jobs[i].automatic = false }
         start(library, defaults: .standard)
     }
 
+    private func search(_ job:Job,query:SongFields,library:LibraryRepository) async throws -> [MetadataCandidate] {
+        for attempt in 0...2 {
+            do {
+                if let provider, job.kind == .lyrics {
+                    return try await provider.lyrics(for:query,duration:job.duration)
+                }
+                var hits = try await library.suggestions(job.kind,query:query,duration:job.duration)
+                if hits.isEmpty && query != job.query {
+                    hits = try await library.suggestions(job.kind,query:job.query,duration:job.duration)
+                }
+                return hits
+            } catch {
+                let transient:Bool
+                switch error {
+                case SearchFailure.limited, SearchFailure.status(503), SearchFailure.status(502): transient = true
+                case let url as URLError: transient = [.timedOut,.networkConnectionLost,.cannotConnectToHost].contains(url.code)
+                default: transient = false
+                }
+                guard transient && attempt < 2 else { throw error }
+                try await Task.sleep(for:.seconds(2 << attempt))
+            }
+        }
+        return []
+    }
+
     private func start(_ library: LibraryRepository, defaults: UserDefaults) {
+        guard !pending.isEmpty else { summary = "没有符合条件的缺失项"; return }
+        for i in pending { jobs[i].queued = true; jobs[i].status = "等待搜索" }
+        save(library)
         count = 0
         total = pending.count
         paused = false
@@ -106,7 +152,10 @@ import SwiftUI
             defer {
                 paused = false
                 for i in pending.dropFirst(cursor) { failed.insert(jobs[i].id); jobs[i].status = "未执行，可重新搜索" }
+                for i in pending.dropFirst(cursor) { jobs[i].queued = false }
                 pending.removeAll()
+                save(library)
+                refresh = UUID()
                 task = nil
             }
             while cursor < pending.count {
@@ -116,6 +165,11 @@ import SwiftUI
                 failed.remove(jobs[i].id)
                 cursor += 1
                 let job = jobs[i]
+                defer {
+                    jobs[i].queued = false
+                    jobs[i].updated = Date()
+                    if cursor.isMultiple(of:16) { save(library) }
+                }
                 guard let track = library.tracks.first(where: { $0.id == job.song }) else {
                     jobs[i].status = "歌曲已移除"
                     count += 1
@@ -125,6 +179,15 @@ import SwiftUI
                 jobs[i].hits = []
                 do {
                     guard defaults.bool(forKey: job.kind.key) else { throw SearchFailure.disabled }
+                    if defaults.bool(forKey:"resourceWifi") {
+                        guard await ResourceNetwork.wifi() else { throw URLError(.notConnectedToInternet) }
+                    }
+                    if job.kind == .metadata {
+                        if job.coverOnly && library.artKey(track).url != nil {
+                            jobs[i].status = "已有封面，已跳过"; count += 1; continue
+                        }
+                        defaults.set(Date().timeIntervalSince1970,forKey:"coverAttempt-" + job.song.uuidString)
+                    }
                     if job.kind == .lyrics {
                         guard try library.lyrics.book(track).active == nil else {
                             jobs[i].status = "已有歌词，已跳过"
@@ -133,32 +196,45 @@ import SwiftUI
                         }
                         defaults.set(Date().timeIntervalSince1970, forKey: "lyricAttempt-" + job.song.uuidString)
                     }
-                    let hits: [MetadataCandidate]
-                    if let provider, job.kind == .lyrics {
-                        hits = try await provider.lyrics(for: job.query, duration: job.duration)
-                    } else {
-                        hits = try await library.suggestions(job.kind, query: job.query, duration: job.duration)
-                    }
+                    let profile = library.profiles[track.id]
+                    let stem = profile?.stem ?? job.query.title
+                    let query = profile?.edits == nil ? ResourceMatch.query(job.query,stem:stem) : job.query
+                    let hits = try await search(job,query:query,library:library)
                     try Task.checkCancellation()
-                    guard track.modelContext === library.context else { throw MusicError.missing }
-                    if job.kind == .lyrics,defaults.bool(forKey:"applyExactLyrics"),defaults.bool(forKey:job.kind.key),
-                       Self.confident(hits,query:job.query,duration:job.duration),let best = hits.first,
-                       library.query(track) == job.query,try library.lyrics.book(track).active == nil {
-                        try library.confirm(best,for:track,keys:[],image:nil)
-                        jobs[i].status = "已保存 · " + best.source
+                    guard track.modelContext === library.context,library.query(track) == job.query,
+                          defaults.bool(forKey:job.kind.key) else { throw MusicError.missing }
+                    let consistent = ResourceMatch.version(stem).subtracting(ResourceMatch.version(query.title + query.artist + query.album)).isEmpty
+                    let high = consistent && (job.kind == .lyrics ? Self.confident(hits,query:query,duration:job.duration)
+                        : ResourceMatch.cover(hits,query:query,duration:job.duration))
+                    let flag = job.kind == .lyrics ? "applyExactLyrics" : "applyExactCover"
+                    if high, defaults.bool(forKey:flag),let best = hits.first,
+                       job.kind == .lyrics,let raw = best.lyrics,try library.lyrics.book(track).active == nil {
+                        let version = LyricVersion(name:best.fields.title + " · " + best.source,source:.online,raw:raw)
+                        try library.lyrics.add(version,to:track)
+                        record(track,best,undo:version.id.uuidString,db:library)
+                    } else if high, job.kind == .metadata, defaults.bool(forKey:flag),
+                              let best = hits.first,let release = best.release,library.artKey(track).url == nil {
+                        let data = try await Discovery().artwork(release)
+                        try Task.checkCancellation()
+                        guard track.modelContext === library.context, library.query(track) == job.query,
+                              defaults.bool(forKey:flag),defaults.bool(forKey:job.kind.key) else { throw CancellationError() }
+                        let key = try library.assignCover(data,to:track)
+                        record(track,best,undo:key,db:library)
                     } else {
                         jobs[i].hits = Array(hits.prefix(3))
+                        jobs[i].review = (hits.first?.score ?? 0) >= 55
                         if hits.isEmpty { failed.insert(job.id) }
-                        jobs[i].status = hits.isEmpty ? "服务返回空结果，点开修改条件" : "待确认 · \(jobs[i].hits.count) 项"
+                        jobs[i].status = hits.isEmpty ? "未找到资源" : jobs[i].review ?
+                            (high ? "高置信 · 待确认" : "中等置信 · 待确认") : "未找到可靠版本"
                     }
                 } catch {
                     failed.insert(job.id)
                     jobs[i].status = Task.isCancelled ? "已取消" : error.localizedDescription
                     if Task.isCancelled { break }
-                    if case SearchFailure.limited = error { break }
+
                 }
                 count += 1
-                if i >= 50 && !jobs[i-50].hits.isEmpty {
+                if i >= 50 && !jobs[i-50].local && !jobs[i-50].hits.isEmpty {
                     jobs[i-50].hits = []
                     jobs[i-50].status = "已有候选，点开重新查询"
                 }
@@ -171,28 +247,84 @@ import SwiftUI
 struct BatchView: View {
     @Environment(PlaybackCoordinator.self) private var player
     @State private var selected: BatchSearch.Job?
+    @State private var picking = false
+    @State private var reviewOnly = false
+    @State private var linking = false
+    private var db:LibraryRepository { player.library }
+    private func prepare() {
+        if batch.jobs.isEmpty { batch.scan(db.tracks,in:db) }
+    }
+    private var overview:some View {
+        Section("资源概览") {
+            if let stats = batch.inventory {
+                let n = db.tracks.count
+                Text("共 \(n) 首 · 真实封面 \(stats.covers.count) · 缺图 \(max(0,n-stats.covers.count))")
+                    .accessibilityIdentifier("resource-count")
+                Text("歌词 \(stats.lyrics.count) · 缺词 \(max(0,n-stats.lyrics.count)) · 真实逐字 \(stats.words.count)")
+                if !stats.broken.isEmpty { Text("有 \(stats.broken.count) 首的资源无法读取，请重扫或手动检查") }
+            } else { ProgressView("正在核对本地文件") }
+            let rows = batch.jobs
+            let waiting = rows.filter { $0.queued && $0.status != "搜索中" }.count
+            let done = rows.filter { $0.status.hasPrefix("已保存") }.count
+            let skipped = rows.filter { $0.status.contains("跳过") || $0.status == "已拒绝" }.count
+            Text("等待 \(waiting) · 处理中 \(rows.filter { $0.status == "搜索中" }.count) · 已补全 \(done) · 跳过 \(skipped) · 失败 \(batch.failed.count)").font(.footnote)
+            Toggle("只看待审核 · \(rows.filter { $0.review }.count)",isOn:$reviewOnly)
+        }
+    }
+    private var tools:some View {
+        Section("本地资源与自动化") {
+            NavigationLink("在线来源与自动补全") { LyricsSettings() }
+            if let task = db.scanner.task {
+                Button("停止重扫 · \(db.scanner.completed)/\(db.scanner.total)") { task.cancel() }
+            } else {
+                Button("重新扫描内嵌资源") {
+                    db.scanner.run(db.tracks,player:player)
+                    Task { await db.scanner.task?.value; batch.refresh = UUID() }
+                }.disabled(batch.task != nil || linking)
+            }
+            if !db.scanner.report.isEmpty { Text(db.scanner.report).font(.footnote) }
+            Button(linking ? "正在关联…" : "批量关联本地资源") { picking = true }
+                .disabled(linking || batch.task != nil || db.scanner.task != nil)
+            Text("选择含歌词和图片的文件夹或 ZIP。只关联资源，不导入音频。").font(.caption)
+            NavigationLink("保存记录与撤销") {
+                List(batch.receipts.reversed()) { receipt in
+                    VStack(alignment:.leading) {
+                        Text(receipt.title)
+                        Text(receipt.source + " · " + receipt.version).font(.caption)
+                        Text(receipt.date.formatted() + (receipt.confirmed ? " · 已确认" : " · 自动保存 \(receipt.score) 分")).font(.caption)
+                        if receipt.undo != nil {
+                            Button("撤销自动补全") { batch.undo(receipt,in:db); batch.refresh = UUID() }.disabled(batch.task != nil)
+                        }
+                    }
+                }.navigationTitle("保存记录")
+            }
+        }
+    }
     private var batch: BatchSearch { player.library.batch }
     var body: some View {
         List {
             Section {
                 Text(batch.summary)
+                if batch.resumable && batch.task == nil { Button("恢复中断的补全") { batch.resume(db) } }
                 if let task = batch.task {
                     ProgressView(value: Double(batch.count), total: Double(max(batch.total,1)))
                     Text("已处理 \(batch.count) / \(batch.total)")
                     Button(batch.paused ? "继续补全" : "完成当前项后暂停") { batch.paused.toggle() }
                     Button("取消任务") { task.cancel() }
                 } else {
-                    Button("扫描缺失信息、封面和歌词") { batch.scan(player.library.tracks, in: player.library) }
+                    Button("扫描缺失信息、封面和歌词") { batch.scan(db.tracks,in:db); batch.refresh = UUID() }
                         .accessibilityIdentifier("batch-scan")
                     if !batch.failed.isEmpty { Button("重试失败项") { batch.retryFailures(player.library) } }
                     if !batch.selection.isEmpty { Button("清除选曲 · \(batch.selection.count) 首") { batch.selection.removeAll() } }
-                    Button("仅搜索缺失歌词") { batch.run(player.library, lyricsOnly: true) }
-                        .disabled(!batch.jobs.contains { $0.kind == .lyrics })
-                    Button("批量搜索候选") { batch.run(player.library) }.disabled(batch.jobs.isEmpty)
+                    Button("一键补全全部") { prepare(); batch.run(db) }.accessibilityIdentifier("resource-run")
+                    Button("补全缺失封面") { prepare(); batch.run(db,coversOnly:true) }
+                    Button("补全缺失歌词") { prepare(); batch.run(db,lyricsOnly:true) }
                 }
-            } footer: { Text("扫描仅在本机进行。搜索使用已开启的来源，逐首发送标题、歌手和专辑。点左侧圆圈选择歌曲，未选时处理全部。仅在另行开启精确匹配自动保存时写入缺失歌词。") }
-            Section("待确认与任务记录") {
-                ForEach(batch.jobs) { job in
+            } footer: { Text("仅向已开启的来源发送歌名、歌手和专辑，可能包含文件名推断信息。点圆圈选曲，未选时处理列表中的全部歌曲。") }
+            overview
+            tools
+            Section("候选审核与任务记录") {
+                ForEach(reviewOnly ? batch.jobs.filter { $0.review } : batch.jobs) { job in
                     HStack {
                     Button {
                         if !batch.selection.insert(job.song).inserted { batch.selection.remove(job.song) }
@@ -201,14 +333,38 @@ struct BatchView: View {
                     Button { selected = job } label: {
                         VStack(alignment: .leading) {
                             Text(job.query.title).foregroundStyle(.primary).lineLimit(2)
-                            Text(job.kind.rawValue + " · " + job.status).font(.caption).foregroundStyle(.secondary)
+                            Text((job.local ? "本地文件" : job.kind.rawValue) + " · " + job.status).font(.caption).foregroundStyle(.secondary)
                         }
                     }.buttonStyle(.plain)
+                    if job.review {
+                        Button("拒绝") {
+                            if let i = batch.jobs.firstIndex(where:{ $0.id == job.id }) {
+                                batch.jobs[i].hits = []
+                                batch.jobs[i].review = false
+                                batch.jobs[i].status = "已拒绝"
+                                batch.save(db)
+                            }
+                        }.buttonStyle(.borderless)
+                    }
                     }
                 }
             }
         }
-        .navigationTitle("批量补全").navigationBarTitleDisplayMode(.inline)
+        .task(id:batch.refresh) {
+            let result = await db.inventory()
+            if !Task.isCancelled { batch.inventory = result }
+        }
+        .fileImporter(isPresented:$picking,allowedContentTypes:[.folder,.zip,.image,.plainText,.xml] + ["lrc","ttml","elrc"].compactMap { UTType(filenameExtension:$0) },allowsMultipleSelection:true) { result in
+            guard let urls = try? result.get() else { return }
+            linking = true
+            Task {
+                let model = ImportModel()
+                let outcome = await model.run(urls,into:db,resourcesOnly:true)
+                batch.summary = outcome.text
+                linking = false
+            }
+        }
+        .navigationTitle("音乐库资源管理").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selected) { job in
             if let song = player.library.tracks.first(where: { $0.id == job.song }) {
                 MatchView(song: song, kind: job.kind, initial: job.hits)
@@ -235,6 +391,10 @@ struct LyricsSettings: View {
     @AppStorage("allow-MusicBrainz") private var info = false
     @AppStorage("autoSuggest") private var auto = false
     @AppStorage("autoPlayLyrics") private var automaticPlayback = false
+    @AppStorage("resourceWifi") private var wifi = false
+    @AppStorage("applyExactCover") private var cover = false
+    @AppStorage("skipAutoCover") private var skipCover = false
+    @AppStorage("skipAutoLyrics") private var skipLyrics = false
     @State private var cleared = false
 
     var body: some View {
@@ -258,14 +418,19 @@ struct LyricsSettings: View {
                 Stepper("默认偏移 \(offset, specifier: "%.1f") 秒", value: $offset, in: -10...10, step: 0.1)
             }
             Section {
+                Text("联网将发送标题、歌手、专辑及从文件名推断的查询词，封面服务接收发行标识。不会上传音频。可能产生流量和误配，可随时关闭。请仅保存有权使用的资源。").font(.footnote)
                 Toggle("在线歌词 · LRCLIB", isOn: $lyrics)
                 Toggle("精确匹配时自动保存缺失歌词",isOn:$applyExact).disabled(!lyrics)
                 Toggle("音乐信息与封面 · MusicBrainz", isOn: $info)
                 Toggle("导入后自动查找缺失项", isOn: $auto).disabled(!lyrics && !info)
+                Toggle("自动查找封面",isOn:Binding(get:{ !skipCover },set:{ skipCover = !$0 })).disabled(!info || !auto)
+                Toggle("自动查找歌词",isOn:Binding(get:{ !skipLyrics },set:{ skipLyrics = !$0 })).disabled(!lyrics || !auto)
+                Toggle("仅 Wi-Fi 补全",isOn:$wifi)
+                Toggle("有权离线保存时自动应用高置信封面",isOn:$cover).disabled(!info)
                 Toggle("首次播放时查找缺失歌词", isOn: $automaticPlayback).disabled(!lyrics)
                 Button(cleared ? "缓存已清理" : "清理网络缓存") { clear(); cleared = true }
             } footer: {
-                Text("开启自动查找将发送对应歌曲的标题、歌手和专辑。自动歌词查询每首每天至多一次，结果见批量补全。封面来自 Cover Art Archive。默认逐项确认。自动保存只处理无歌词、版本一致且时长相近的高置信结果，已保存信息不会随缓存清除。")
+                Text("开启自动查找将发送对应歌曲的标题、歌手和专辑。自动歌词查询每首每天至多一次，结果见批量补全。封面来自 Cover Art Archive。默认逐项确认。自动保存只填补空缺，要求版本一致且时长相近，已保存信息不会随缓存清除。")
             }
         }
         .onChange(of: automaticPlayback) { _, on in if !on { player.library.batch.task?.cancel() } }
@@ -281,7 +446,7 @@ struct LyricsSettings: View {
         Task {
             await PublicCatalog.shared.clear()
             await batch.task?.value
-            batch.scan([], in: player.library)
+            for i in batch.jobs.indices where !batch.jobs[i].local { batch.jobs[i].hits = [] }
         }
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-enum MatchKind: String, Sendable, CaseIterable {
+enum MatchKind: String, Codable, Sendable, CaseIterable {
     case lyrics = "LRCLIB"
     case metadata = "MusicBrainz"
     var key: String { "allow-" + rawValue }
@@ -28,7 +28,7 @@ enum SearchFailure: LocalizedError {
 actor PublicCatalog {
     static let shared = PublicCatalog()
     private let session: URLSession
-    private var next = ContinuousClock.now
+    private var deadlines = [String:ContinuousClock.Instant]()
     private var cache = [URL:Data]()
     private var generation = UUID()
     init() {
@@ -37,7 +37,7 @@ actor PublicCatalog {
         config.httpCookieStorage = nil
         config.timeoutIntervalForRequest = 12
         config.timeoutIntervalForResource = 24
-        config.httpAdditionalHeaders = ["User-Agent":"Resonance/0.7.1 (https://github.com/vertin116/Resonance)"]
+        config.httpAdditionalHeaders = ["User-Agent":"Resonance/0.8.0 (https://github.com/vertin116/Resonance)"]
         session = URLSession(configuration: config)
     }
 
@@ -58,17 +58,20 @@ actor PublicCatalog {
         let token = generation
         guard kind.enabled else { throw SearchFailure.disabled }
         if let bytes = cache[url] { return bytes }
-        while next > .now {
+        let host = url.host ?? kind.rawValue
+        while let next = deadlines[host], next > .now {
             try await Task.sleep(until: next, clock: .continuous)
         }
         try Task.checkCancellation()
         guard token == generation, kind.enabled else { throw CancellationError() }
-        next = ContinuousClock.now.advanced(by: .milliseconds(1150))
-        let (stream,response) = try await session.bytes(from: url)
+        deadlines[host] = ContinuousClock.now.advanced(by: .milliseconds(1150))
+        var request = URLRequest(url:url)
+        request.allowsCellularAccess = !UserDefaults.standard.bool(forKey:"resourceWifi")
+        let (stream,response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw SearchFailure.malformed }
         if [429,503].contains(http.statusCode) {
             let seconds = Int(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 15
-            next = ContinuousClock.now.advanced(by: .seconds(max(2,seconds)) + .milliseconds(Int.random(in: 100...750)))
+            deadlines[host] = ContinuousClock.now.advanced(by: .seconds(min(86400,max(2,seconds))) + .milliseconds(Int.random(in: 100...750)))
         }
         try Self.validate(http.statusCode)
         let cap = 4 * 1024 * 1024
@@ -105,7 +108,7 @@ struct Discovery: MetadataProvider, LyricsProvider {
     static func rank(_ result: MetadataCandidate, query: SongFields, duration: Double) -> Int {
         let a = normalize(query.title), b = normalize(result.fields.title)
         var score = a == b ? 40 : (b.contains(a) || a.contains(b) ? 22 : 0)
-        if !query.artist.isEmpty && normalize(query.artist) == normalize(result.fields.artist) { score += 25 }
+        if !query.artist.isEmpty && ResourceMatch.singers(query.artist) == ResourceMatch.singers(result.fields.artist) { score += 25 }
         if !query.album.isEmpty && normalize(query.album) == normalize(result.fields.album) { score += 10 }
         if !query.year.isEmpty && query.year == result.fields.year { score += 5 }
         if let seconds = result.duration {
@@ -170,6 +173,7 @@ struct Discovery: MetadataProvider, LyricsProvider {
                 var item = MetadataCandidate(fields: fields, source: "MusicBrainz", duration: record.length.map { Double($0)/1000 },
                                              release: release?.id, date: release?.date)
                 item.score = Self.rank(item, query: query, duration: duration)
+                item.reason = ResourceMatch.explain(item,query,duration)
                 results.append(item)
             }
         }

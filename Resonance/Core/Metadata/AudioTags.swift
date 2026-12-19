@@ -20,6 +20,7 @@ struct AudioTags: Sendable {
     var albumArtist: String?
     var embeddedTitle = false
     var embeddedArtist = false
+    var issues = [String]()
 
     static func read(_ url: URL, fallback: String, artwork: URL? = nil) async throws -> Self {
         if ["wav","wave"].contains(url.pathExtension.lowercased()) {
@@ -48,10 +49,20 @@ struct AudioTags: Sendable {
         tags.genre = extra["GENRE"] ?? tags.genre
         tags.year = (extra["DATE"] ?? extra["YEAR"]).flatMap { Int($0.prefix(4)) } ?? tags.year
         tags.number = extra["TRACKNUMBER"].flatMap { Int($0.prefix(while: { $0.isNumber })) } ?? tags.number
-        tags.lyrics = extra["LYRICS"] ?? extra["UNSYNCEDLYRICS"] ?? tags.lyrics
+        tags.lyrics = extra["SYNCEDLYRICS"] ?? extra["LYRICS"] ?? extra["UNSYNCEDLYRICS"] ?? tags.lyrics
         tags.bits = extra.bits ?? tags.bits
         tags.channels = extra.channels ?? tags.channels
-        if let data = extra.picture, thumbnail(data, at: target) { tags.hasArt = true }
+        if let data = extra.picture {
+            if thumbnail(data,at:target) { tags.hasArt = true }
+            else { tags.issues.append("内嵌图片损坏或尺寸超限") }
+        }
+        if extra.malformedPicture { tags.issues.append("图片标签损坏") }
+        if extra.malformedTag { tags.issues.append("标签损坏或不支持") }
+        if extra.unsupportedSync { tags.issues.append("不支持此 SYLT 时间或内容类型") }
+        if let raw = tags.lyrics, (try? LyricsParser.parse(raw)) == nil {
+            tags.issues.append("内嵌歌词无法解析")
+            tags.lyrics = nil
+        }
         #if DEBUG
         print("[Metadata] title=\(tags.embeddedTitle) artist=\(tags.embeddedArtist) picture=\(tags.hasArt) ogg=\(extra.duration != nil)")
         #endif
@@ -160,6 +171,7 @@ struct AudioTags: Sendable {
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: 960, kCGImageSourceCreateThumbnailWithTransform: true]
         guard data.count <= 20 * 1024 * 1024, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = props[kCGImagePropertyPixelWidth] as? Int,
               let height = props[kCGImagePropertyPixelHeight] as? Int,

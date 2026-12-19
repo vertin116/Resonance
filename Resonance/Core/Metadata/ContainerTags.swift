@@ -29,6 +29,13 @@ struct ContainerTags {
     var values: [String: [String]] = [:]
     var plainWave = false
     var picture: Data?
+    var malformedPicture = false
+    var malformedTag = false
+    var unsupportedSync = false
+    mutating func parsePicture(_ data: Data?) {
+        guard let data else { malformedPicture = true; return }
+        do { try readPicture(data) } catch { malformedPicture = true }
+    }
     var codec: String?
     var channels: Int?
     var rate: Int?
@@ -42,7 +49,7 @@ struct ContainerTags {
         guard !value.isEmpty, value.utf8.count <= 256 * 1024 else { return }
         let key = name.uppercased().replacingOccurrences(of: " ", with: "")
         guard ["TITLE","ARTIST","ALBUM","ALBUMARTIST","GENRE","DATE","TRACKNUMBER",
-               "LYRICS","UNSYNCEDLYRICS","YEAR","REPLAYGAIN_TRACK_GAIN","REPLAYGAIN_ALBUM_GAIN",
+               "LYRICS","SYNCEDLYRICS","UNSYNCEDLYRICS","YEAR","REPLAYGAIN_TRACK_GAIN","REPLAYGAIN_ALBUM_GAIN",
                "REPLAYGAIN_TRACK_PEAK","REPLAYGAIN_ALBUM_PEAK","R128_TRACK_GAIN","R128_ALBUM_GAIN"].contains(key),
               (values[key]?.count ?? 0) < 32, values[key]?.contains(value) != true else { return }
         values[key, default: []].append(value)
@@ -62,9 +69,10 @@ struct ContainerTags {
                   let key = String(data: pair[..<split], encoding: .ascii)?.uppercased() else { continue }
             let value = pair.dropFirst(split + 1)
             if key == "METADATA_BLOCK_PICTURE" {
-                if let block = Data(base64Encoded: Data(value)) { try? readPicture(block) }
+                parsePicture(Data(base64Encoded: Data(value)))
             } else if key == "COVERART" && picture == nil {
                 picture = Data(base64Encoded: Data(value))
+                if picture == nil { malformedPicture = true }
             } else if value.count <= 256 * 1024, let string = String(data: value, encoding: .utf8) {
                 set(key, string)
             }
@@ -91,6 +99,7 @@ struct ContainerTags {
         switch String(decoding: magic, as: UTF8.self) {
         case "OggS": try result.ogg(file)
         case "fLaC": try result.flac(file)
+        case "FORM": try result.aiff(file)
         case "RIFF": try result.wave(file)
         default:
             if magic.starts(with: "ID3".utf8) || url.pathExtension.lowercased() == "mp3" {
@@ -176,7 +185,7 @@ struct ContainerTags {
                 let block = try file.exact(size)
                 switch code & 127 {
                 case 4: try? comments(block)
-                case 6: try? readPicture(block)
+                case 6: parsePicture(block)
                 default:
                     var c = TagCursor(block)
                     _ = try c.take(10)

@@ -15,6 +15,7 @@ import SwiftUI
     private var interrupted: ImportPhase?
     private var throttled = false
     private var live: LibraryRepository?
+    private var linkingOnly = false
     var canResume: Bool { !running && !journal.sources.isEmpty && journal.phase.resumable }
     var hasFailures: Bool { !running && (!journal.failures.isEmpty || journal.phase == .failed) && !journal.sources.isEmpty }
 
@@ -30,7 +31,7 @@ import SwiftUI
         guard running else { return }
         interrupted = phase
         journal.phase = phase
-        if let live { try? journal.save(live.files) }
+        if !linkingOnly, let live { try? journal.save(live.files) }
         task?.cancel()
     }
     func cancel(_ db: LibraryRepository) {
@@ -87,9 +88,10 @@ import SwiftUI
     }
 
     func run(_ urls: [URL], into library: LibraryRepository, policy: DuplicatePolicy = .skip,
-             previous:ImportJournal? = nil, inboxID:UUID? = nil) async -> ImportSummary {
+             previous:ImportJournal? = nil, inboxID:UUID? = nil, resourcesOnly:Bool = false) async -> ImportSummary {
         if running { return ImportSummary(errors:[TransferError.busy.localizedDescription]) }
         running = true
+        linkingOnly = resourcesOnly
         live = library
         interrupted = nil
         throttled = false
@@ -104,10 +106,10 @@ import SwiftUI
         label = "检查文件"
         let scope = urls.filter { $0.startAccessingSecurityScopedResource() }
         let background = ImportBackground.shared
-        background.begin { [weak self] in self?.pause(.suspended) }
+        if !resourcesOnly { background.begin { [weak self] in self?.pause(.suspended) } }
         defer {
             scope.forEach { $0.stopAccessingSecurityScopedResource() }
-            background.end(journal.phase == .done)
+            if !resourcesOnly { background.end(journal.phase == .done) }
             running = false
             live = nil
         }
@@ -117,8 +119,8 @@ import SwiftUI
         func checkpoint() throws {
             journal.summary = summary
             fraction = min(1,Double(journal.processed)/Double(max(journal.total,1)))
-            background.update(journal.processed,total:journal.total)
-            try journal.save(files)
+            if !resourcesOnly { background.update(journal.processed,total:journal.total) }
+            if !resourcesOnly { try journal.save(files) }
         }
         func failure(_ key:String,_ url:URL,_ error:Error) {
             let code = (error as NSError).code
@@ -142,6 +144,7 @@ import SwiftUI
                     let batch = try await PackageFiles.list(url,scratch:scratch)
                     guard items.count + batch.count <= 8192 else { throw TransferError.size }
                     for file in batch {
+                        if resourcesOnly && !LyricsRepository.isSidecar(file) && !PackageFiles.art.contains(file.pathExtension.lowercased()) { continue }
                         let relative: String
                         if file == url { relative = "" }
                         else if file.path.hasPrefix(scratch.path+"/") {
@@ -153,7 +156,10 @@ import SwiftUI
                 catch { failure("source\(i)",url,error) }
             }
             let art = items.filter { PackageFiles.art.contains($0.1.pathExtension.lowercased()) }
-            let sidecars = items.filter { LyricsRepository.isSidecar($0.1) }
+            let sidecars = items.filter { LyricsRepository.isSidecar($0.1) }.sorted {
+                let order = ["ttml","xml","elrc","lrc","txt"]
+                return (order.firstIndex(of:$0.1.pathExtension.lowercased()) ?? 5) < (order.firstIndex(of:$1.1.pathExtension.lowercased()) ?? 5)
+            }
             let audio = items.filter { !LyricsRepository.isSidecar($0.1) && !PackageFiles.art.contains($0.1.pathExtension.lowercased()) }
             let keys = Set(items.map(\.0))
             journal.total = keys.union(journal.completed.keys).union(journal.duplicates).count + journal.failures.count
@@ -210,7 +216,12 @@ import SwiftUI
             }
             let grouped = Dictionary(grouping:imported) { $0.0.deletingPathExtension().standardizedFileURL.path.lowercased() }
             let folders = Dictionary(grouping:imported) { $0.0.deletingLastPathComponent().standardizedFileURL.path }
-            for (i,item) in (sidecars + art).enumerated() {
+            let pictures = art.sorted {
+                let names = ["cover","folder","front","album"]
+                return (names.firstIndex(of:$0.1.deletingPathExtension().lastPathComponent.lowercased()) ?? -1) <
+                       (names.firstIndex(of:$1.1.deletingPathExtension().lastPathComponent.lowercased()) ?? -1)
+            }
+            for (i,item) in (sidecars + pictures).enumerated() {
                 let (key,url) = item
                 guard journal.completed[key] == nil else { continue }
                 try check()
@@ -218,26 +229,62 @@ import SwiftUI
                 do {
                     let stem = url.deletingPathExtension().lastPathComponent.lowercased()
                     let shared = ["cover","folder","front","album"].contains(stem) && !LyricsRepository.isSidecar(url)
-                    let matches: [Track]
-                    if audio.isEmpty {
-                        matches = library.tracks.filter { (library.profiles[$0.id]?.stem ?? $0.title).lowercased() == stem }
-                    } else {
-                        let group = shared ? folders[url.deletingLastPathComponent().standardizedFileURL.path] : grouped[url.deletingPathExtension().standardizedFileURL.path.lowercased()]
-                        matches = (group ?? []).map(\.1)
+                    let folder = url.deletingLastPathComponent()
+                    let nearby = folders[folder.standardizedFileURL.path] ?? []
+                    let pool = audio.isEmpty ? library.tracks : nearby.map(\.1)
+                    var review = false
+                    func base(_ song:Track) -> String {
+                        (library.profiles[song.id]?.stem ?? song.title).lowercased()
                     }
-                    guard !matches.isEmpty, matches.count == 1 || shared else { throw LyricFailure.ambiguous }
+                    var matches = audio.isEmpty ? pool.filter { base($0) == stem } :
+                        (grouped[url.deletingPathExtension().standardizedFileURL.path.lowercased()] ?? []).map(\.1)
+                    if matches.isEmpty && shared {
+                        if audio.isEmpty {
+                            matches = pool.filter { !library.query($0).album.isEmpty &&
+                                Discovery.normalize($0.record) == Discovery.normalize(folder.lastPathComponent) }
+                            review = true
+                        } else {
+                            matches = pool
+                            review = !ResourceMatch.sharedAlbum(matches.map { library.query($0) })
+                        }
+                    } else if matches.isEmpty {
+                        let clean = ResourceMatch.clean(stem)
+                        matches = pool.filter { ResourceMatch.clean(base($0)) == clean }
+                        if matches.isEmpty {
+                            let hint = FilenameHints.options(stem).first
+                            let title = Discovery.normalize(hint?.0 ?? clean)
+                            let artists = ResourceMatch.singers(hint?.1 ?? "")
+                            matches = pool.filter { Discovery.normalize($0.title) == title &&
+                                (artists.isEmpty || ResourceMatch.singers($0.performer) == artists) }
+                            review = artists.isEmpty
+                        }
+                    }
+                    guard !matches.isEmpty else { throw LyricFailure.ambiguous }
+                    if !shared && matches.count > 1 { review = true }
                     if LyricsRepository.isSidecar(url) {
                         let version = try await LyricsRepository.file(url)
-                        guard matches[0].modelContext === library.context else { throw MusicError.missing }
-                        if try !library.lyrics.book(matches[0]).versions.contains(where:{ $0.raw == version.raw }) {
-                            try library.lyrics.add(version,to:matches[0],select:false)
+                        _ = try version.document()
+                        for song in matches where song.modelContext === library.context {
+                            let book = try library.lyrics.book(song)
+                            if book.versions.contains(where:{ $0.raw == version.raw }) { continue }
+                            if review || book.active != nil {
+                                let hit = MetadataCandidate(fields:library.query(song),source:"本地文件",lyrics:version.raw,reason:url.lastPathComponent + " · 请核对版本")
+                                library.batch.localReview(song,hit:hit,db:library)
+                            } else {
+                                try library.lyrics.add(version,to:song,select:false)
+                                summary.lyrics += 1
+                            }
                         }
-                        summary.lyrics += 1
                     } else {
                         let data = try await PackageFiles.cover(url)
                         for song in matches where song.modelContext === library.context && library.artKey(song).url == nil {
-                            try library.edit(song,fields:library.values(song),jpeg:data)
-                            summary.covers += 1
+                            if review {
+                                let hit = MetadataCandidate(fields:library.query(song),source:"本地文件",artwork:data,reason:url.lastPathComponent + " · 请核对专辑")
+                                library.batch.localReview(song,hit:hit,db:library)
+                            } else {
+                                _ = try library.assignCover(data,to:song)
+                                summary.covers += 1
+                            }
                         }
                     }
                     journal.completed[key] = matches[0].id
@@ -246,6 +293,8 @@ import SwiftUI
                 if i.isMultiple(of:16) { try checkpoint(); await Task.yield() }
             }
             try check()
+            if !sidecars.isEmpty || !art.isEmpty { library.batch.save(library) }
+            library.batch.refresh = UUID()
             journal.phase = summary.errors.isEmpty ? .done : (journal.completed.isEmpty ? .failed : .partial)
             if !imported.isEmpty && UserDefaults.standard.bool(forKey:"autoSuggest") {
                 let ids = Set(imported.map { $0.1.id })
@@ -279,7 +328,7 @@ struct ImportDesk: View {
                     if model.policy == .replace { confirm = true } else { model.picking = true }
                 }
             } footer: {
-                Text("仅按 SHA-256 判断重复。同名不同内容分别保留。ZIP 内同目录同名歌词和图片自动关联，cover 或 folder 为专辑补缺。更新相同副本保留原有编辑。")
+                Text("仅按 SHA-256 判断重复。同名不同内容分别保留。ZIP 内同目录同名歌词和图片自动关联，共享图片仅为单一明确专辑补缺。请选文件夹或同时选择资源文件，单选音频无法读取相邻文件。更新相同副本保留原有编辑。")
             }.disabled(model.running || model.canResume)
             Section("最近一次导入") {
                 if model.running || model.journal.total > 0 || model.canResume {

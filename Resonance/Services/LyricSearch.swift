@@ -127,7 +127,7 @@ extension Discovery {
         var points = [target,normalize(plan.original.title)].contains(title) ? 40 :
             (title.contains(target) || target.contains(title) ? 30 : 0)
         let artist = normalize(item.fields.artist)
-        if !artist.isEmpty && artist == normalize(plan.clean.artist) { points += 23 }
+        if !artist.isEmpty && ResourceMatch.singers(item.fields.artist) == ResourceMatch.singers(plan.clean.artist) { points += 23 }
         else if !Set(LyricQuery.singers(item.fields.artist).map(normalize)).isDisjoint(with: plan.artists.map(normalize)) {
             points += 15
         } else if !artist.isEmpty && !plan.clean.artist.isEmpty { points -= 10 }
@@ -176,6 +176,7 @@ extension Discovery {
                     if doc.lines.contains(where: { !$0.translation.isEmpty }) { item.lyricType += " · 翻译" }
                     if doc.lines.contains(where: { !$0.pronunciation.isEmpty }) { item.lyricType += " · 音译" }
                     item.score = Self.lyricScore(item,plan:plan,duration:duration,doc:doc)
+                    item.reason = ResourceMatch.explain(item,query,duration)
                     items.append(item)
                     accepted = true
                     break

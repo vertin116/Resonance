@@ -55,6 +55,11 @@ final class ScaleTests: XCTestCase {
             XCTAssertEqual(result.songs,count,result.errors.prefix(2).joined(separator:","))
             try await Task.sleep(for:.seconds(1))
             let after = Self.resident()
+            let scanStart = Date()
+            let inventory = await db.inventory()
+            XCTAssertTrue(inventory.lyrics.isEmpty)
+            XCTAssertTrue(inventory.covers.isEmpty)
+            print("RESOURCE_SCAN n=\(count) seconds=\(Date().timeIntervalSince(scanStart)) rss=\(Self.resident())")
             let stats = await StorageStats.scan(db.files)
             let dbSize = stats.sizes[.database] ?? 0
             let audio = stats.sizes[.audio] ?? 0

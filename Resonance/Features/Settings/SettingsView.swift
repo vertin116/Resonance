@@ -13,7 +13,7 @@ struct SettingsView: View {
             Section("歌词与联网补全") {
                 NavigationLink("歌词动画") { AnimationSettings() }.accessibilityIdentifier("animation-settings")
                 NavigationLink("歌词与联网") { LyricsSettings() }.accessibilityIdentifier("lyric-settings")
-                NavigationLink("批量补全") { BatchView() }.accessibilityIdentifier("batch")
+                NavigationLink("音乐库资源管理") { BatchView() }.accessibilityIdentifier("batch")
             }
             Section("音乐库") {
                 NavigationLink("智能歌单与筛选") { SmartLibrary() }.accessibilityIdentifier("smart")

@@ -33,7 +33,7 @@ extension LibraryRepository {
 
     func confirm(_ hit: MetadataCandidate, for song: Track, keys: Set<Int>, image: Data?) throws {
         if let raw = hit.lyrics {
-            try lyrics.add(LyricVersion(name: hit.fields.title + " · " + hit.source, source: .online, raw: raw), to: song)
+            try lyrics.add(LyricVersion(name: hit.fields.title + " · " + hit.source, source: hit.source == "本地文件" ? .local : .online, raw: raw), to: song)
         } else {
             var fields = values(song)
             for i in keys where SongFields.keys.indices.contains(i) {
@@ -42,6 +42,7 @@ extension LibraryRepository {
             }
             try edit(song, fields: fields, jpeg: image)
         }
+        batch.record(song,hit,db:self)
     }
 }
 
@@ -142,7 +143,7 @@ struct MatchView: View {
             .toolbar { Button("关闭") { dismiss() }.accessibilityIdentifier("close-match") }
             .onAppear { query = player.library.query(song)
                 let cached = player.library.batch.jobs.last { $0.song == song.id && $0.kind == kind }
-                if allowed { hits = initial.isEmpty ? (cached?.hits ?? []) : initial }
+                if allowed || initial.first?.source == "本地文件" { hits = initial.isEmpty ? (cached?.hits ?? []) : initial }
                 searched = !hits.isEmpty }
             .onDisappear { stop() }
             .onChange(of: allowed) { _, value in
@@ -210,7 +211,9 @@ private struct CandidatePreview: View {
         NavigationStack {
             Form {
                 Section {
+                    Text(song.title + " · " + song.performer).font(.caption)
                     Text(hit.fields.title).font(.title2.bold())
+                    if !hit.reason.isEmpty { Text(hit.reason).font(.footnote) }
                     Text(hit.fields.artist + " · " + hit.fields.album)
                     Text(hit.detail)
                         .font(.caption).foregroundStyle(.secondary)
@@ -268,7 +271,7 @@ private struct CandidatePreview: View {
                                 Image(uiImage: art).resizable().scaledToFit().frame(width: 110,height: 110).clipShape(.rect(cornerRadius: 8))
                                 Toggle("专辑封面", isOn: $includeImage)
                             }
-                            Text("封面来源 · Cover Art Archive").font(.caption)
+                            Text(hit.source == "本地文件" ? "本地文件" : "封面来源 · Cover Art Archive").font(.caption)
                         }
                         ForEach(SongFields.keys.indices, id: \.self) { i in
                             let value = hit.fields[keyPath: SongFields.keys[i]]

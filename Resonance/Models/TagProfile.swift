@@ -35,7 +35,7 @@ struct SongFields: Codable, Equatable, Sendable {
     }
 }
 
-struct MetadataCandidate: Sendable, Identifiable {
+struct MetadataCandidate: Codable, Sendable, Identifiable {
     var id = UUID()
     let fields: SongFields
     let source: String
@@ -46,6 +46,7 @@ struct MetadataCandidate: Sendable, Identifiable {
     var date: String?
     var score = 0
     var lyricType = ""
+    var reason = ""
 }
 
 // Future providers return suggestions only. They never receive a writable model.
@@ -57,7 +58,7 @@ enum FilenameHints {
     static func options(_ stem: String) -> [(String,String)] {
         let trimmed = stem.trimmingCharacters(in: .whitespacesAndNewlines)
         let clean = trimmed.replacingOccurrences(
-            of: #"(?i)(?:[_ -]+(?:H|HQ|SQ|Hi-Res|320kbps|FLAC|Lossless)|\[(?:HQ|SQ|Hi-Res|320kbps|FLAC|Lossless)\])$"#,
+            of: #"(?i)(?:_H|[_ -]+(?:HQ|SQ|Hi-Res|320k(?:bps)?|无损|FLAC|Lossless)|\[(?:HQ|SQ|Hi-Res|320k(?:bps)?|无损|FLAC|Lossless)\])$"#,
             with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         guard !clean.isEmpty else { return [] }
         for separator in [" - ", "_"] {

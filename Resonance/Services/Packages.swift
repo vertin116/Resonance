@@ -18,7 +18,7 @@ enum PackageFiles {
     static let proprietary: Set<String> = ["mgg","mflac","qmc0","qmc3","qmcflac","qmcogg","qmc959","mgg1"]
     static let audio: Set<String> = proprietary.union(["mp3","flac","wav","aac","m4a","alac","aiff","aif","ogg","oga","opus","caf","mp4","wave"])
     static let art: Set<String> = ["jpg","jpeg","png","heic"]
-    static let media = audio.union(art).union(["lrc","ttml","txt","elrc"])
+    static let media = audio.union(art).union(["lrc","ttml","txt","elrc","xml"])
     static let limit = 2_147_483_648
     static var fm: FileManager { .default }
     static let staging = URL.temporaryDirectory.appendingPathComponent("ResonanceImports",isDirectory:true)

@@ -7,6 +7,7 @@ import Observation
     var profiles: [UUID: TagProfile]
     let scanner = MetadataScanner()
     let batch = BatchSearch()
+    @ObservationIgnored var sharedImages = [Data:URL]()
     let files: MusicFiles
     let lyrics: LyricsRepository
     let artwork = ArtworkStore()
@@ -80,6 +81,7 @@ import Observation
             snapshot = saved
         }
         try files.recover(live: Set(all.map(\.id)))
+        batch.restore(self)
     }
 
     func audio(_ track: Track) -> URL {

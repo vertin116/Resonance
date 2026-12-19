@@ -58,7 +58,7 @@ extension LibraryRepository {
         revisions[song.id] = UUID()
     }
 
-    func rescan(_ song: Track) async throws {
+    @discardableResult func rescan(_ song: Track) async throws -> [String] {
         let id = song.id
         let stem = profiles[id]?.stem ?? song.title
         let dir = files.folder(id)
@@ -79,9 +79,10 @@ extension LibraryRepository {
         song.bitRate = tags.bitRate ?? song.bitRate
         song.bitDepth = tags.bits ?? song.bitDepth
         song.number = tags.number ?? song.number
-        if song.lyrics?.isEmpty != false { song.lyrics = tags.lyrics }
+        if song.lyrics?.isEmpty != false, try lyrics.book(song).active == nil { song.lyrics = tags.lyrics }
         try commit(profile, song)
         lyrics.revision[id] = UUID()
+        return tags.issues
     }
 }
 
@@ -104,7 +105,8 @@ extension LibraryRepository {
                 if let song = player.library.tracks.first(where: { $0.id == id }) {
                     let name = song.title
                     do {
-                        try await player.library.rescan(song)
+                        let issues = try await player.library.rescan(song)
+                        if !issues.isEmpty { errors.append(name + " · " + issues.joined(separator:"、")) }
                         if player.current?.id == id { player.publish() }
                     } catch {
                         if Task.isCancelled { break }
