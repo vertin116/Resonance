@@ -85,6 +85,16 @@ final class BilingualTests: XCTestCase {
         await model.load(try reopened.lyrics.book(song).active,song:song.id,target:"zh-Hans",
                          store:reopened.lyrics.translations,human:true,automatic:false)
         XCTAssertEqual(model.display?.lines.map(\.translation),["你好","港湾"])
+        // A broken machine cache must not hide the original or earlier manual edits,
+        // and must not start an automatic overwrite during the failed load.
+        let machineURL = reopened.files.folder(song.id).appendingPathComponent("machine-" + key.file)
+        try Data("invalid".utf8).write(to:machineURL,options:.atomic)
+        await model.load(version,song:song.id,target:"zh-Hans",store:reopened.lyrics.translations,
+                         human:true,automatic:true)
+        XCTAssertEqual(model.display?.lines.map(\.text),["Hello","Harbor"])
+        XCTAssertEqual(model.display?.lines.map(\.translation),["","港湾"])
+        XCTAssertNotNil(model.message)
+        XCTAssertFalse(model.busy)
         XCTAssertNotEqual(TranslationKey(song:song.id,version:version,target:"fr"),key)
         version.raw += "!"
         XCTAssertNotEqual(TranslationKey(song:song.id,version:version,target:"zh-Hans"),key)

@@ -72,16 +72,21 @@ extension LyricLanguages {
                 return try BilingualPage(key:key,original:timing?.apply(doc) ?? doc,origin:version.source)
             }.value
             guard token == generation, !Task.isCancelled else { return }
-            page = value
-            refresh()
-            value.edits = try await store.read(value.key,manual:true)?.lines ?? [:]
+            // Resolve both caches before mounting the reader. Publishing every intermediate
+            // page restarted the display projection during the first scroll/layout pass.
+            var readError: String?
+            do {
+                value.edits = try await store.read(value.key,manual:true)?.lines ?? [:]
+                guard token == generation, !Task.isCancelled else { return }
+                value.machine = try await store.read(value.key,manual:false)
+            } catch {
+                // Keep the original and any successfully decoded manual lines visible.
+                readError = error.localizedDescription
+            }
             guard token == generation, !Task.isCancelled else { return }
             page = value
             refresh()
-            value.machine = try await store.read(value.key,manual:false)
-            guard token == generation, !Task.isCancelled else { return }
-            page = value
-            refresh()
+            if let readError { message = readError; return }
             if automatic && !hasText { start() }
         } catch {
             if token == generation && !Task.isCancelled { message = error.localizedDescription }

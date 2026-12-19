@@ -44,23 +44,13 @@ struct LyricReader: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: spacing) {
-                    ForEach(doc.lines.indices, id: \.self) { i in
-                        let line = doc.lines[i]
-                        let active = voices.contains(i) || !doc.timed
-                        let right = !line.singer.isEmpty && line.singer != doc.lines.first?.singer
-                        verse(line, active: active, right: right, next: i+1 < doc.lines.count ? doc.lines[i+1] : nil)
-                            .id(i)
-                            .accessibilityIdentifier("verse-\(i)")
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                if currentSong, let start = line.start {
-                                    engine.seek(min(player.current?.duration ?? start, max(0,start-doc.offset-offset-engine.deviceAdvance)))
-                                    browsing = false
-                                    center(proxy, i)
-                                }
-                            }
-                            .accessibilityAddTraits(line.start == nil ? [] : .isButton)
+                Group {
+                    // Short lyrics fit in a few screens. Give accessibility and ScrollViewReader
+                    // real row sizes on the first pass, including multiline translations.
+                    if doc.lines.count <= 12 {
+                        VStack(spacing: spacing) { rows(proxy) }
+                    } else {
+                        LazyVStack(spacing: spacing) { rows(proxy) }
                     }
                 }.padding(.vertical, 90).padding(.horizontal, 5)
             }
@@ -100,8 +90,11 @@ struct LyricReader: View {
                 if !browsing && follow && !voice { center(proxy,index) }
             }
             .onChange(of:mode,initial:true) { _, value in onMode(value) }
-            .onChange(of: index) { _, i in
+            .onChange(of: index) { previous, i in
                 if snapped == i { snapped = nil; return }
+                // The first row is already visible on entry. Animating a scroll to it
+                // while inserting this view can compete with the player's transition.
+                if previous == nil && i == 0 && doc.lines.count <= 12 { return }
                 if !browsing && follow && !voice { center(proxy, i) }
             }
             .onChange(of: browsing) { _, manual in
@@ -144,6 +137,26 @@ struct LyricReader: View {
                 if !moving && currentSong { voices = Karaoke.voices(doc, at: time) }
             }
             .onChange(of: offset) { _, _ in voices = Karaoke.voices(doc, at: time) }
+        }
+    }
+
+    private func rows(_ proxy: ScrollViewProxy) -> some View {
+        ForEach(doc.lines.indices, id: \.self) { i in
+            let line = doc.lines[i]
+            let active = voices.contains(i) || !doc.timed
+            let right = !line.singer.isEmpty && line.singer != doc.lines.first?.singer
+            verse(line, active: active, right: right, next: i+1 < doc.lines.count ? doc.lines[i+1] : nil)
+                .id(i)
+                .accessibilityIdentifier("verse-\(i)")
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if currentSong, let start = line.start {
+                        engine.seek(min(player.current?.duration ?? start, max(0,start-doc.offset-offset-engine.deviceAdvance)))
+                        browsing = false
+                        center(proxy, i)
+                    }
+                }
+                .accessibilityAddTraits(line.start == nil ? [] : .isButton)
         }
     }
 

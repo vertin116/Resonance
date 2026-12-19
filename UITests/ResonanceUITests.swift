@@ -232,7 +232,9 @@ final class ResonanceUITests: XCTestCase {
             waitButton("collapse")
             tap("pause-track")
             waitButton("play-track")
-            showLyrics(app)
+            // The transport is settled. A single tap must expose both reader controls.
+            tap("lyrics-mode")
+            waitButton("manage-lyrics")
             waitButton("translate-toggle")
         }
         func waitButton(_ id: String) {
@@ -252,7 +254,6 @@ final class ResonanceUITests: XCTestCase {
         waitText("translation-progress")
         capture("TranslationProgress")
         waitText("translation-origin")
-        capture("BilingualLongLight")
         let long = app.descendants(matching:.any)["verse-1"].firstMatch
         let next = app.descendants(matching:.any)["verse-2"].firstMatch
         XCTAssertTrue(long.waitForExistence(timeout:5))
@@ -261,6 +262,7 @@ final class ResonanceUITests: XCTestCase {
         XCTAssertTrue(long.label.contains("旧码头"))
         XCTAssertGreaterThan(long.frame.height,85)
         XCTAssertLessThanOrEqual(long.frame.maxY,next.frame.minY + 1)
+        capture("BilingualLongLight")
         tap("translate-toggle")
         XCTAssertTrue(app.staticTexts["translation-origin"].firstMatch.waitForNonExistence(timeout: 8))
         capture("TranslationHidden")
