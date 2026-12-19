@@ -1,5 +1,11 @@
 # Resonance · 项目交接
 
+## 2026-12-19 · 0.7.1 (15) CI 通过，功能开发暂停
+
+[第 15 次公开构建](https://github.com/vertin116/Resonance/actions/runs/50445504463) 对 ee5e467 通过 77 项 XCTest、8 项 XCUITest、8 项脚本测试和未签名设备打包。已核验 IPA 与模拟器附件。见 [CI 复盘](CI-0.7.1.md) 和 [真机清单](DEVICE-0.7.1.md)。
+
+此前已实现有界并发导入与检查点、短时收尾及 iOS 26 持续处理、存储分类、Tab 返回根页、独立迷你播放器区域、队列操作与中文歌词显示。未改 SwiftData Schema。真实歌词站点仍只有 LRCLIB，不支持加密 MGG。完整版本验收、实际设备测试和专项性能报告仍待后续处理。本次只修复 CI。
+
 ## 2026-12-16 · 0.7.0 (14) 交付
 
 - [第 6 次公开构建](https://github.com/vertin116/Resonance/actions/runs/49521020903)使用 eb4ad09，69 项 XCTest、7 项 XCUITest 和 Release 通过。获得 87 张模拟器图与约 24 分钟录屏。应用和授权均保持独立公开历史，正式图标待选择。
