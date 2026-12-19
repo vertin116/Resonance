@@ -28,10 +28,16 @@ def inspect(path):
             print(key, info.get(key))
             if info.get(key) != expected:
                 raise ValueError(f"Unexpected {key}, expected {expected}")
-        for name in ("Resonance", "Assets.car", "PrivacyInfo.xcprivacy"):
+        print("Version", info["CFBundleShortVersionString"], "build", info["CFBundleVersion"])
+        if "audio" not in info.get("UIBackgroundModes", []):
+            raise ValueError("Missing background audio mode")
+        for name in ("Resonance", "Assets.car", "PrivacyInfo.xcprivacy",
+                     "CodecLicenses.txt", "ZIPLicense.txt", "ResonanceLicense.txt",
+                     "Frameworks/ogg.framework/ogg", "Frameworks/vorbis.framework/vorbis",
+                     "Frameworks/opus.framework/opus"):
             if not ipa.getinfo(root + name).file_size:
                 raise ValueError(f"Empty {name}")
-        if any(n.startswith(root + "_CodeSignature/") for n in names):
+        if any("/_CodeSignature/" in n or n.endswith(".mobileprovision") for n in names):
             raise ValueError("Unexpected signing resources")
         print("SDK", info.get("DTSDKName"), "entries", len(names))
     with path.open("rb") as source:

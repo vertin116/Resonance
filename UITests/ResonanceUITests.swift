@@ -186,68 +186,110 @@ final class ResonanceUITests: XCTestCase {
         capture("ScanLibrary")
     }
 
+    @MainActor private func tapReady(_ element: XCUIElement, _ id: String,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 15), id, file: file, line: line)
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 10), id, file: file, line: line)
+        element.tap()
+    }
+
+    // SwiftUI Forms can omit offscreen rows from the accessibility tree.
+    // Scroll only on a known destination, then resolve the same identifier again.
+    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication,
+                                   towardsTop: Bool = false) {
+        let mini = app.buttons["expand-player"].firstMatch
+        for _ in 0..<2 {
+            if element.waitForExistence(timeout: 3) {
+                if element.isHittable && (!mini.exists || element.frame.maxY <= mini.frame.minY) { return }
+                if element.frame.midY < app.frame.midY { app.swipeDown() }
+                else { app.swipeUp() }
+            } else if towardsTop { app.swipeDown() }
+            else { app.swipeUp() }
+        }
+    }
+
+    @MainActor private func waitForLabel(_ text: String, in element: XCUIElement) {
+        // The translation source and the async display projection update independently.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", text),
+                                              object: element)
+        wait(for: [ready], timeout: 12)
+    }
+
     @MainActor func testBilingualLyrics() {
         continueAfterFailure = false
         let app = XCUIApplication()
         func open(_ mode: String, night: Bool = false, reuse: Bool = false) {
             if !reuse { app.launchEnvironment["TEST_FOLDER"] = UUID().uuidString }
             app.launchArguments = ["--test-library","--bilingual",mode,"-AppleLanguages","(zh-Hans)",
-                                   "-lyTranslation","YES","-lyMachine","YES","-lyAutomatic","NO"]
+                                   "-lyTranslation","YES","-lyMachine","YES","-lyAutomatic","NO","-lyBackground","NO"]
             if night { app.launchArguments.append("--night") }
             app.launch()
             XCTAssertTrue(app.buttons["song-Studio"].firstMatch.waitForExistence(timeout:30))
             tap("open-library")
             tap("song-Studio")
             tap("expand-player")
+            // Do not resolve the mini player's transport during the zoom.
+            waitButton("collapse")
             tap("pause-track")
-            wait("play-track")
+            waitButton("play-track")
             showLyrics(app)
-            wait("translate-toggle")
+            waitButton("translate-toggle")
         }
-        func wait(_ id: String) {
-            XCTAssertTrue(app.descendants(matching:.any)[id].firstMatch.waitForExistence(timeout:12),id)
+        func waitButton(_ id: String) {
+            XCTAssertTrue(app.buttons[id].firstMatch.waitForExistence(timeout:12), id)
+        }
+        func waitText(_ id: String) {
+            XCTAssertTrue(app.staticTexts[id].firstMatch.waitForExistence(timeout:12), id)
         }
         func tap(_ id: String) {
-            let button = app.buttons[id].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout:12),id)
-            button.tap()
+            tapReady(app.buttons[id].firstMatch, id)
         }
         open("--simulate-translation")
         capture("EnglishOriginal")
         tap("translate-toggle")
         capture("TranslationPanel")
         tap("start-translation")
-        wait("translation-progress")
+        waitText("translation-progress")
         capture("TranslationProgress")
-        wait("translation-origin")
+        waitText("translation-origin")
         capture("BilingualLongLight")
         let long = app.descendants(matching:.any)["verse-1"].firstMatch
         let next = app.descendants(matching:.any)["verse-2"].firstMatch
         XCTAssertTrue(long.waitForExistence(timeout:5))
         XCTAssertTrue(next.waitForExistence(timeout:5))
+        waitForLabel("旧码头", in: long)
         XCTAssertTrue(long.label.contains("旧码头"))
         XCTAssertGreaterThan(long.frame.height,85)
         XCTAssertLessThanOrEqual(long.frame.maxY,next.frame.minY + 1)
         tap("translate-toggle")
+        XCTAssertTrue(app.staticTexts["translation-origin"].firstMatch.waitForNonExistence(timeout: 8))
         capture("TranslationHidden")
         tap("translate-toggle")
+        waitText("translation-origin")
         app.terminate()
         open("--no-translation-service",night:true,reuse:true)
-        wait("translation-origin")
-        XCTAssertTrue(app.descendants(matching:.any)["verse-0"].firstMatch.label.contains("月光"))
+        waitText("translation-origin")
+        let cached = app.descendants(matching:.any)["verse-0"].firstMatch
+        XCTAssertTrue(cached.waitForExistence(timeout: 8))
+        waitForLabel("月光", in: cached)
+        XCTAssertTrue(cached.label.contains("月光"))
         capture("CachedBilingualDark")
         tap("next-track")
-        wait("translation-origin")
+        waitText("translation-origin")
+        let japanese = app.descendants(matching:.any)["verse-0"].firstMatch
+        XCTAssertTrue(japanese.waitForExistence(timeout: 8))
+        waitForLabel("清晨", in: japanese)
+        XCTAssertTrue(japanese.label.contains("清晨"), japanese.label)
         capture("JapaneseChinese")
         app.terminate()
         for (mode,name) in [("--missing-model","LanguageDownload"),("--translation-failure","TranslationFailed")] {
             open(mode)
             tap("translate-toggle")
             tap("start-translation")
-            wait("translation-error")
+            waitButton("translation-error")
             tap("translation-error")
-            wait("translation-reason")
-            if mode == "--missing-model" { wait("download-translation") }
+            waitText("translation-reason")
+            if mode == "--missing-model" { waitButton("download-translation") }
             capture(name)
             app.terminate()
         }
@@ -259,16 +301,12 @@ final class ResonanceUITests: XCTestCase {
         app.launchArguments = ["--test-library","--sound-demo","--night","-AppleLanguages","(zh-Hans)"]
         app.launch()
         func press(_ id: String) {
-            let item = app.descendants(matching:.any)[id].firstMatch
-            let mini = app.buttons["expand-player"].firstMatch
-            if ["scan-gain","signal-chain","transitions","sleep","loudness","presets"].contains(id) {
-                if !item.waitForExistence(timeout:4) || !item.isHittable || (mini.exists && item.frame.maxY > mini.frame.minY) {
-                    app.swipeUp()
-                }
+            // Toolbar items may bridge as Other rather than Button.
+            let item = id == "done-info" ? app.descendants(matching:.any)[id].firstMatch : app.buttons[id].firstMatch
+            if ["scan-gain","signal-chain","transitions","sleep","loudness","presets","spectrum","equalizer"].contains(id) {
+                reveal(item, in: app, towardsTop: id == "spectrum" || id == "equalizer")
             }
-            XCTAssertTrue(item.waitForExistence(timeout:20),id)
-            if !item.isHittable { app.swipeUp() }
-            item.tap()
+            tapReady(item, id)
         }
         func back() { app.navigationBars.buttons.element(boundBy:0).tap() }
         XCTAssertTrue(app.buttons["song-Studio"].firstMatch.waitForExistence(timeout:40))
@@ -290,12 +328,19 @@ final class ResonanceUITests: XCTestCase {
         app.buttons["10 段"].firstMatch.tap()
         back()
         press("loudness")
+        XCTAssertTrue(app.navigationBars["ReplayGain"].firstMatch.waitForExistence(timeout: 15))
         press("scan-gain")
-        Thread.sleep(forTimeInterval:3)
+        // A scan replaces its action with progress and restores it only on completion.
+        let scan = app.buttons["scan-gain"].firstMatch
+        XCTAssertTrue(scan.waitForExistence(timeout: 60), "ReplayGain did not finish")
+        let result = app.staticTexts["gain-scan-result"].firstMatch
+        reveal(result, in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 15), "Missing ReplayGain result")
+        XCTAssertEqual(result.label, "已处理 1/1 · 失败 0")
         capture("ReplayGain")
         back()
         press("spectrum")
-        Thread.sleep(forTimeInterval:1)
+        XCTAssertTrue(app.buttons["波形"].firstMatch.waitForExistence(timeout: 15))
         capture("Spectrum")
         for (style,name) in [("波形","Waveform"),("曲线","Curve"),("镜像","Mirror"),("电平","Meters")] {
             app.buttons[style].firstMatch.tap()
@@ -371,10 +416,11 @@ final class ResonanceUITests: XCTestCase {
         app.launchEnvironment["TEST_FOLDER"] = UUID().uuidString
         app.launchArguments = ["--test-library","--motion-demo","-AppleLanguages","(zh-Hans)","-lyWord","YES","-lyEstimate","YES","-lyTranslation","YES"]
         func tap(_ id: String) {
-            let element = app.descendants(matching:.any)[id].firstMatch
-            XCTAssertTrue(element.waitForExistence(timeout:15),id)
-            if !element.isHittable { app.swipeUp() }
-            element.tap()
+            let item = app.buttons[id].firstMatch
+            if ["sample-zip","light-backup","preview-sample","transfer-browser"].contains(id) {
+                reveal(item, in: app)
+            }
+            tapReady(item, id)
         }
         func back() {
             let button = app.navigationBars.buttons.element(boundBy:0)
@@ -412,21 +458,21 @@ final class ResonanceUITests: XCTestCase {
         tap("collapse")
         app.tabBars.buttons.element(boundBy:3).tap()
         for (id,name) in [("animation-settings","AnimationSettings"),("smart","SmartLibrary"),("space","Storage"),("import-desk","ImportDesk"),("backup","Backup"),("transfer","Transfer")] {
-            let row = app.descendants(matching:.any)[id].firstMatch
+            let row = app.buttons[id].firstMatch
             let mini = app.buttons["expand-player"].firstMatch
             XCTAssertTrue(mini.waitForExistence(timeout:15))
-            // Form rows can be exposed to accessibility under the mini player.
-            if !row.exists || row.frame.maxY >= mini.frame.minY - 12 {
-                app.swipeUp()
-            }
+            reveal(row, in: app, towardsTop: id == "transfer")
             XCTAssertTrue(row.waitForExistence(timeout:15), id)
             XCTAssertLessThan(row.frame.midY,mini.frame.minY, id)
-            row.tap()
+            tapReady(row, id)
             XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout:15), id)
             capture(name)
             if id == "import-desk" {
                 tap("sample-zip")
-                Thread.sleep(forTimeInterval:2)
+                let summary = app.staticTexts["import-results"].firstMatch
+                XCTAssertTrue(summary.waitForExistence(timeout: 30))
+                waitForLabel("导入 1 首 · 歌词 1 · 封面 1", in: summary)
+                XCTAssertTrue(summary.label.contains("失败 0"), summary.label)
                 capture("ImportZIP")
             }
             if id == "backup" {
@@ -439,18 +485,24 @@ final class ResonanceUITests: XCTestCase {
                 capture("RestorePreview")
             }
             if id == "transfer" {
+                XCTAssertTrue(app.navigationBars["Wi-Fi 传歌"].firstMatch.waitForExistence(timeout: 15))
                 tap("transfer-start")
+                XCTAssertTrue(app.buttons["transfer-stop"].firstMatch.waitForExistence(timeout: 15))
+                // Selectable text can bridge as a text view or static text.
                 let address = app.descendants(matching:.any)["transfer-address"].firstMatch
                 XCTAssertTrue(address.waitForExistence(timeout:30),"Loopback listener must publish its address")
+                XCTAssertTrue(address.label.contains("127.0.0.1") ||
+                              (address.value as? String)?.contains("127.0.0.1") == true, "Expected local listener")
                 tap("transfer-browser")
-                Thread.sleep(forTimeInterval:2)
+                XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
                 capture("BrowserUpload")
                 let completed = app.staticTexts["browser-import-completed"].firstMatch
                 XCTAssertTrue(completed.waitForExistence(timeout:45), "Browser upload did not finish")
                 capture("BrowserCompleted")
                 tap("browser-done")
-                app.swipeUp()
+                XCTAssertTrue(app.buttons["browser-done"].firstMatch.waitForNonExistence(timeout: 10))
                 let count = app.staticTexts["wifi-count"].firstMatch
+                reveal(count, in: app)
                 XCTAssertTrue(count.waitForExistence(timeout:10))
                 XCTAssertTrue(count.label.contains("已导入 1 首"),count.label)
                 capture("WiFiRunning")
@@ -563,7 +615,6 @@ final class ResonanceUITests: XCTestCase {
     }
 
     @MainActor private func capture(_ name: String) {
-        Thread.sleep(forTimeInterval: 0.8)
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways

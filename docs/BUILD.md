@@ -1,5 +1,11 @@
 # 构建与安装
 
+## 0.7.1 · CI 分步验证
+
+本机在 macOS 上运行 `bash scripts/ci.sh`。Actions 在同一台标准运行器上按顺序执行 generate、resolve、build、unit、ui、export、package，共用同一份 DerivedData 和模拟器标识。单测与 UI 测试分别运行整个测试目标，结果为 UnitTests.xcresult 和 UITests.xcresult，另存各自的 JSON 摘要。main 推送包含真实 LRCLIB 探测，最低 77 项单测和 8 项 UI 测试。其他事件沿用原来未编译在线探测的配置，最低 76 项单测。任一测试失败、跳过或缺项都阻止打包。
+
+UI 失败仍尝试导出截图，录屏随 UI 阶段启停。只有测试和导出成功才构建设备包。检查主程序和三份框架的架构与签名加载命令，再对 IPA 复查 CRC、Info.plist、后台音频、资源与许可，输出 IPA 的 SHA-256。它与上传归档的摘要不同。
+
 ## 0.7.0 (14)
 
 [第 6 次公开构建](https://github.com/vertin116/Resonance/actions/runs/49521020903)使用标准 macos-26、Xcode 26.6、Swift 6.3.3 与 iOS 26.5 SDK，提交 eb4ad09。保留 iOS 18、Swift 6 严格并发和 dev.example.Resonance。第一次编译发现队列时长误引用进度草稿，修正后通过 Debug 测试构建和 Release 设备构建。

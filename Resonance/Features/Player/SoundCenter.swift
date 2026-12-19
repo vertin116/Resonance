@@ -321,7 +321,7 @@ private struct GainPage: View {
                     if let song = player.current { Button("扫描当前歌曲") { scan([song]) }.accessibilityIdentifier("scan-gain") }
                     Button("扫描音乐库") { scan(player.library.tracks) }.disabled(player.library.tracks.isEmpty)
                 }
-                if !message.isEmpty { Text(message) }
+                if !message.isEmpty { Text(message).accessibilityIdentifier("gain-scan-result") }
             } footer: { Text("离开页面停止。逐首分析本机可解码的单声道和立体声，保存独立结果，不改写标签。静音、过短、超过六小时或缺少解码缓存时可能失败。") }
             Section("当前歌曲") { GainDetails(tags:current) }
         }.navigationTitle("ReplayGain")
