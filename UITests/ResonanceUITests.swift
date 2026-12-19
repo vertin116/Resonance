@@ -221,7 +221,7 @@ final class ResonanceUITests: XCTestCase {
         func open(_ mode: String, night: Bool = false, reuse: Bool = false) {
             if !reuse { app.launchEnvironment["TEST_FOLDER"] = UUID().uuidString }
             app.launchArguments = ["--test-library","--bilingual",mode,"-AppleLanguages","(zh-Hans)",
-                                   "-lyTranslation","YES","-lyMachine","YES","-lyAutomatic","NO","-lyBackground","NO"]
+                                   "-lyMachine","YES","-lyAutomatic","NO","-lyBackground","NO"]
             if night { app.launchArguments.append("--night") }
             app.launch()
             XCTAssertTrue(app.buttons["song-Studio"].firstMatch.waitForExistence(timeout:30))
@@ -265,9 +265,11 @@ final class ResonanceUITests: XCTestCase {
         capture("BilingualLongLight")
         tap("translate-toggle")
         XCTAssertTrue(app.staticTexts["translation-origin"].firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(long.label.contains("旧码头"), "Hidden translation is still exposed")
         capture("TranslationHidden")
         tap("translate-toggle")
         waitText("translation-origin")
+        waitForLabel("旧码头", in: long)
         app.terminate()
         open("--no-translation-service",night:true,reuse:true)
         waitText("translation-origin")

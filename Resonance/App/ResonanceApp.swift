@@ -33,6 +33,11 @@ struct ResonanceApp: App {
                 UserDefaults.standard.register(defaults: ["allow-LRCLIB": true,"allow-MusicBrainz": true])
                 UserDefaults.standard.removeObject(forKey:"defaultStage")
                 UserDefaults.standard.set(false, forKey: "showLyrics")
+                if ProcessInfo.processInfo.arguments.contains("--bilingual") {
+                    // A launch argument takes precedence over AppStorage writes. Seed a
+                    // writable value so the same test can actually hide and restore lyrics.
+                    UserDefaults.standard.set(true, forKey: "lyTranslation")
+                }
                 UserDefaults.standard.set("原生简约",forKey:"lyTheme")
                 let key = ProcessInfo.processInfo.environment["TEST_FOLDER"].flatMap(UUID.init(uuidString:)) ?? UUID()
                 let dir = URL.temporaryDirectory.appendingPathComponent(key.uuidString)
