@@ -27,6 +27,40 @@ final class ResourceTests:XCTestCase {
         XCTAssertFalse(ResourceMatch.same(query,candidate))
     }
 
+    func testBackoffDates() {
+        XCTAssertEqual(PublicCatalog.retryDelay("120"),120)
+        XCTAssertEqual(PublicCatalog.retryDelay("invalid"),15)
+        XCTAssertEqual(PublicCatalog.retryDelay("Thu, 01 Jan 1970 00:01:00 GMT",now:Date(timeIntervalSince1970:0)),60)
+    }
+
+    @MainActor func testResourceWiFiAndCancel() async throws {
+        let dir = try PackageFiles.scratch()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName:suite))
+        defer { defaults.removePersistentDomain(forName:suite); try? FileManager.default.removeItem(at:dir) }
+        let db = try LibraryRepository(directory:dir,transientStore:true)
+        let file = dir.appendingPathComponent("Tone.wav")
+        try TestTone.write(file,seconds:1)
+        let song = try await db.add(file)
+        for key in ["autoSuggest","resourceWifi",MatchKind.lyrics.key] { defaults.set(true,forKey:key) }
+        let batch = BatchSearch(provider:Discovery { _,_ in throw URLError(.notConnectedToInternet) })
+        batch.wifiCheck = { false }
+        batch.enqueue([song],in:db,playback:false,defaults:defaults)
+        await batch.task?.value
+        XCTAssertEqual(batch.jobs.first?.status,TransferError.wifi.localizedDescription)
+        XCTAssertEqual(batch.failed.count,1)
+        XCTAssertNil(try db.lyrics.book(song).active)
+        batch.wifiCheck = { true }
+        batch.enqueue([song],in:db,playback:false,defaults:defaults)
+        batch.paused = true
+        await Task.yield()
+        XCTAssertTrue(batch.resumable)
+        batch.task?.cancel()
+        await batch.task?.value
+        XCTAssertFalse(batch.resumable)
+        XCTAssertNil(try db.lyrics.book(song).active)
+    }
+
     func testReleaseGuard() {
         let query = SongFields(AudioTags(title:"Sea",artist:"North",album:"Sky",duration:90))
         var hit = MetadataCandidate(fields:query,source:"MusicBrainz",duration:90,release:UUID(),score:95)
@@ -37,6 +71,31 @@ final class ResourceTests:XCTestCase {
         XCTAssertFalse(ResourceMatch.cover([hit,other],query:query,duration:90))
         hit.score = 94
         XCTAssertFalse(ResourceMatch.cover([hit],query:query,duration:90))
+    }
+
+    @MainActor func testResourceContainers() async throws {
+        let dir = try PackageFiles.scratch()
+        defer { try? FileManager.default.removeItem(at:dir) }
+        let bundle = Bundle(for:ResourceTests.self)
+        let url = try XCTUnwrap(bundle.url(forResource:"ResourceFixtures",withExtension:"json"))
+        let inputs = try JSONDecoder().decode([String:Data].self,from:Data(contentsOf:url))
+        XCTAssertEqual(inputs.count,8)
+        let db = try LibraryRepository(directory:dir,transientStore:true)
+        for (name,bytes) in inputs.sorted(by:{ $0.key < $1.key }) {
+            let file = dir.appendingPathComponent(name)
+            try bytes.write(to:file)
+            let song = try await db.add(file)
+            XCTAssertTrue(song.hasArt,name)
+            let document = try XCTUnwrap(db.lyrics.book(song).active?.document(),name)
+            XCTAssertTrue(document.timed,name)
+            XCTAssertEqual(document.lines.first?.text,"晨光 Morning",name)
+            XCTAssertEqual(try Data(contentsOf:file),bytes)
+            print("RESOURCE_FIXTURE",name,song.hasArt,document.lines.count)
+        }
+        let stats = await db.inventory()
+        XCTAssertEqual(stats.covers.count,8)
+        XCTAssertEqual(stats.lyrics.count,8)
+        XCTAssertTrue(stats.words.isEmpty)
     }
 
     func testID3SyncAndDamage() {

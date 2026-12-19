@@ -66,8 +66,9 @@ extension LibraryRepository {
         defer { try? FileManager.default.removeItem(at: temporary) }
         let tags = try await AudioTags.read(original(song), fallback: stem, artwork: temporary)
         try Task.checkCancellation()
-        guard tracks.contains(where: { $0.id == id }) else { throw MusicError.missing }
+        guard song.modelContext === context else { throw MusicError.missing }
         let profile = profiles[id] ?? TagProfile(song, stem: stem)
+        let canFillLyrics = try lyrics.book(song).active == nil
         if tags.hasArt {
             try Data(contentsOf: temporary).write(to: dir.appendingPathComponent("cover.jpg"), options: .atomic)
             song.hasArt = true
@@ -79,10 +80,13 @@ extension LibraryRepository {
         song.bitRate = tags.bitRate ?? song.bitRate
         song.bitDepth = tags.bits ?? song.bitDepth
         song.number = tags.number ?? song.number
-        if song.lyrics?.isEmpty != false, try lyrics.book(song).active == nil { song.lyrics = tags.lyrics }
+        if song.lyrics?.isEmpty != false, canFillLyrics { song.lyrics = tags.lyrics }
         try commit(profile, song)
         lyrics.revision[id] = UUID()
-        return tags.issues
+        var diagnostics = tags.issues
+        if !tags.hasArt && diagnostics.isEmpty { diagnostics.append("未检出内嵌封面") }
+        if tags.lyrics == nil && tags.issues.isEmpty { diagnostics.append("未检出内嵌歌词") }
+        return diagnostics
     }
 }
 
@@ -96,17 +100,25 @@ extension LibraryRepository {
         completed = 0
         total = tracks.count
         report = ""
-        let ids = tracks.map(\.id)
+        let entries = tracks.map { ($0.id,$0) }
         task = Task {
             defer { task = nil }
             var errors = [String]()
-            for id in ids {
+            var notes = [String]()
+            var noArt = 0, noLyrics = 0
+            for (id,song) in entries {
                 if Task.isCancelled { break }
-                if let song = player.library.tracks.first(where: { $0.id == id }) {
+                if song.modelContext === player.library.context {
                     let name = song.title
                     do {
                         let issues = try await player.library.rescan(song)
-                        if !issues.isEmpty { errors.append(name + " · " + issues.joined(separator:"、")) }
+                        for issue in issues {
+                            switch issue {
+                            case "未检出内嵌封面": noArt += 1
+                            case "未检出内嵌歌词": noLyrics += 1
+                            default: notes.append(name + " · " + issue)
+                            }
+                        }
                         if player.current?.id == id { player.publish() }
                     } catch {
                         if Task.isCancelled { break }
@@ -117,6 +129,8 @@ extension LibraryRepository {
                 await Task.yield()
             }
             report = (Task.isCancelled ? "已取消" : "已完成") + " \(completed)/\(total)"
+            report += "\n未检出内嵌封面 \(noArt) 首 · 未检出内嵌歌词 \(noLyrics) 首"
+            if !notes.isEmpty { report += "\n标签警告 \(notes.count) 项\n" + notes.prefix(5).joined(separator:"\n") }
             if !errors.isEmpty { report += "，失败 \(errors.count) 首\n" + errors.prefix(5).joined(separator: "\n") }
         }
     }

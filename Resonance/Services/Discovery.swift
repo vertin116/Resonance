@@ -30,6 +30,7 @@ actor PublicCatalog {
     private let session: URLSession
     private var deadlines = [String:ContinuousClock.Instant]()
     private var cache = [URL:Data]()
+    private var unavailable = [URL:Date]()
     private var generation = UUID()
     init() {
         let config = URLSessionConfiguration.ephemeral
@@ -46,7 +47,19 @@ actor PublicCatalog {
     func clear() async {
         generation = UUID()
         cache.removeAll()
+        unavailable.removeAll()
         for task in await session.allTasks { task.cancel() }
+    }
+
+    static func retryDelay(_ text:String?,now:Date = Date()) -> Int {
+        guard let text else { return 15 }
+        if let seconds = Int(text) { return min(86400,max(2,seconds)) }
+        let date = DateFormatter()
+        date.locale = Locale(identifier:"en_US_POSIX")
+        date.timeZone = TimeZone(secondsFromGMT:0)
+        date.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+        guard let until = date.date(from:text) else { return 15 }
+        return min(86400,max(2,Int(ceil(until.timeIntervalSince(now)))))
     }
 
     static func validate(_ status: Int) throws {
@@ -58,6 +71,7 @@ actor PublicCatalog {
         let token = generation
         guard kind.enabled else { throw SearchFailure.disabled }
         if let bytes = cache[url] { return bytes }
+        if let until = unavailable[url],until > Date() { throw SearchFailure.status(404) }
         let host = url.host ?? kind.rawValue
         while let next = deadlines[host], next > .now {
             try await Task.sleep(until: next, clock: .continuous)
@@ -67,11 +81,20 @@ actor PublicCatalog {
         deadlines[host] = ContinuousClock.now.advanced(by: .milliseconds(1150))
         var request = URLRequest(url:url)
         request.allowsCellularAccess = !UserDefaults.standard.bool(forKey:"resourceWifi")
+        if !request.allowsCellularAccess {
+            guard await ResourceNetwork.wifi() else { throw TransferError.wifi }
+            try Task.checkCancellation()
+            guard token == generation,kind.enabled else { throw SearchFailure.disabled }
+        }
         let (stream,response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw SearchFailure.malformed }
         if [429,503].contains(http.statusCode) {
-            let seconds = Int(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 15
-            deadlines[host] = ContinuousClock.now.advanced(by: .seconds(min(86400,max(2,seconds))) + .milliseconds(Int.random(in: 100...750)))
+            let seconds = Self.retryDelay(http.value(forHTTPHeaderField:"Retry-After"))
+            deadlines[host] = ContinuousClock.now.advanced(by: .seconds(seconds) + .milliseconds(Int.random(in: 100...750)))
+        }
+        if http.statusCode == 404, host == "coverartarchive.org",token == generation {
+            if unavailable.count >= 256 { unavailable.removeAll() }
+            unavailable[url] = Date().addingTimeInterval(3600)
         }
         try Self.validate(http.statusCode)
         let cap = 4 * 1024 * 1024

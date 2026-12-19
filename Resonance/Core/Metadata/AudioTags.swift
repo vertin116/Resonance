@@ -121,7 +121,8 @@ struct AudioTags: Sendable {
             try Task.checkCancellation()
             if item.commonKey == .commonKeyArtwork {
                 if let data = try? await item.load(.dataValue) {
-                    tags.hasArt = thumbnail(data, at: artwork)
+                    if thumbnail(data,at:artwork) { tags.hasArt = true }
+                    else { tags.issues.append("系统返回的图片无法解码") }
                 }
                 continue
             }

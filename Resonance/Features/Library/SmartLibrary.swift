@@ -203,7 +203,7 @@ struct SmartLibrary: View {
                 Button(like ? "收藏" : "取消收藏") { for song in chosen where db.liked.contains(song.id) != like { player.like(song) } }
             }
             Button("重新扫描") { db.scanner.run(chosen,player:player) }
-            Button("补全歌词和封面") { db.batch.scan(chosen,in:db); showBatch = true }.disabled(db.batch.task != nil)
+            Button("补全歌词和封面") { db.batch.scan(chosen,in:db); db.batch.selection = Set(chosen.map { $0.id }); showBatch = true }.disabled(db.batch.task != nil)
             Button("编辑流派") { field = 4; update = ""; batchEdit = true }
             Button("编辑专辑歌手") { field = 3; update = ""; batchEdit = true }
             Button("删除",role:.destructive) { confirmDelete = true }

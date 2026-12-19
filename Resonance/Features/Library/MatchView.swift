@@ -127,11 +127,12 @@ struct MatchView: View {
                                         if let duration = hit.duration, kind == .lyrics {
                                             Text(String(format:"本地 %.2f s · 候选 %.2f s · 差 %+.2f s",song.duration,duration,duration-song.duration)).font(.caption)
                                         }
+                                        if !hit.reason.isEmpty { Text(hit.reason).font(.caption) }
                                         Text(hit.detail)
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text("\(hit.score) 分").font(.caption.bold())
+                                    Text(hit.source == "本地文件" ? "待审核" : "\(hit.score) 分").font(.caption.bold())
                                 }
                             }.accessibilityIdentifier("candidate")
                         }

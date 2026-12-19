@@ -70,6 +70,7 @@ struct ResourceJournal: Codable, Sendable {
     func record(_ song:Track,_ hit:MetadataCandidate,undo:String? = nil,db:LibraryRepository) {
         let kind: MatchKind = hit.lyrics == nil ? .metadata : .lyrics
         let version = hit.release?.uuidString ?? hit.fields.title + " · " + hit.fields.artist + " · " + hit.fields.album
+        if task == nil { refresh = UUID() }
         receipts.append(.init(song:song.id,kind:kind,title:song.title,source:hit.source,score:hit.score,
                               version:version,confirmed:undo == nil,undo:undo))
         for i in jobs.indices where jobs[i].song == song.id && jobs[i].kind == kind {

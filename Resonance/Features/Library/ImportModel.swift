@@ -298,7 +298,14 @@ import SwiftUI
             journal.phase = summary.errors.isEmpty ? .done : (journal.completed.isEmpty ? .failed : .partial)
             if !imported.isEmpty && UserDefaults.standard.bool(forKey:"autoSuggest") {
                 let ids = Set(imported.map { $0.1.id })
-                Task { library.batch.enqueue(library.tracks.filter { ids.contains($0.id) },in:library,playback:false) }
+                Task {
+                    let subset = library.tracks.filter { ids.contains($0.id) }
+                    for start in stride(from:0,to:subset.count,by:32) {
+                        let chunk = subset[start..<min(start+32,subset.count)].filter { $0.modelContext === library.context }
+                        library.batch.enqueue(chunk,in:library,playback:false)
+                        await Task.yield()
+                    }
+                }
             }
         } catch is CancellationError { journal.phase = interrupted ?? .cancelled }
         catch { summary.errors.append(error.localizedDescription); journal.phase = .failed }

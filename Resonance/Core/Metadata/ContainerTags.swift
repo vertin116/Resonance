@@ -184,7 +184,7 @@ struct ContainerTags {
             if size <= Self.limit && [0,4,6].contains(code & 127) {
                 let block = try file.exact(size)
                 switch code & 127 {
-                case 4: try? comments(block)
+                case 4: do { try comments(block) } catch { malformedTag = true }
                 case 6: parsePicture(block)
                 default:
                     var c = TagCursor(block)

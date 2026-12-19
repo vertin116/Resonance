@@ -51,8 +51,8 @@ verify_tests() {
 }
 
 if [[ "$stage" == all || "$stage" == unit ]]; then
-  minimum=76
-  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == push ]]; then minimum=77; fi
+  minimum=84
+  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == push ]]; then minimum=85; fi
   verify_tests ResonanceTests UnitTests "$minimum"
   if [[ "$stage" == unit ]]; then exit 0; fi
 fi
@@ -103,7 +103,7 @@ for name in ogg vorbis opus; do
 done
 test -s "$app/ZIPLicense.txt"
 cmp LICENSE "$app/ResonanceLicense.txt"
-for sample in OggFixtures AudioFixtures SyncSamples GainSamples; do
+for sample in ResourceFixtures OggFixtures AudioFixtures SyncSamples GainSamples; do
   test ! -f "$app/$sample.json"
 done
 plutil -lint "$app/Info.plist"
